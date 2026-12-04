@@ -3,7 +3,8 @@
 ## 빠른 실행 (화면을 직접 띄우기)
 ```bash
 pip install -r requirements.txt            # 처음 한 번. 프로젝트 폴더에 .env를 만들고 ANTHROPIC_API_KEY·AGENT_MODEL·JUDGE_MODEL을 채워야 함 (.env.example 참고)
-python -m src.ingest && python -m eval.run_eval --retrieval   # 처음 한 번: 문서 변환 + 검색 색인 만들기
+python -m src.ingest                       # 처음 한 번: 문서 변환
+python -m eval.run_eval --retrieval        # 처음 한 번: 검색 색인 만들기 (LLM 호출 없음)
 streamlit run app.py                       # 브라우저가 열리지 않으면 http://localhost:8501 접속 → '질의' 탭에서 질문 입력
 ```
 

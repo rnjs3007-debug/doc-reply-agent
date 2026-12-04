@@ -17,7 +17,7 @@ from pathlib import Path
 import openpyxl
 import pymupdf
 
-PAIRS = {"10": "eval/originals/official_10.pdf", "13": "eval/originals/official_13.pdf"}
+PAIRS = {d: f"eval/originals/official_{d}.pdf" for d in ["01", "02", "03", "04", "05", "08", "09", "10", "12", "13"]}   # 06·07·11은 원래 PDF 문서라 제외
 K = 8                      # 조각 길이(글자). 짧으면 우연 일치, 길면 사소한 표기 차이에도 어긋남
 MIN_SPAN = 10              # 이보다 짧은 차이 구간은 버림(조사·기호 차이)
 NL = chr(10)
@@ -73,22 +73,49 @@ def table_text(t: list[list[str]]) -> str:
 
 
 PAGE_NO = re.compile(r"^\s*-\s*\d+\s*-\s*$")
+LABEL = re.compile(r"^\s*보도자료\s*$")      # 1단계 설계: 쪽번호와 머리말 라벨 '보도자료'는 변환 때 버린다 (DECISIONS) → 차이가 아니라 설계상 제외
 
 
-def text_outside_tables(page) -> str:
+def text_outside_tables(page, dropped: list | None = None) -> str:
     """표 영역과 겹치는 글 블록과 '- 2 -' 같은 쪽 번호 줄을 뺀 PDF 글."""
     boxes = [pymupdf.Rect(t.bbox) for t in page.find_tables().tables]
     out = []
     for x0, y0, x1, y1, txt, *_ in page.get_text("blocks", sort=True):
         if any(pymupdf.Rect(x0, y0, x1, y1).intersects(b) for b in boxes):
             continue
-        out.append(NL.join(l for l in txt.splitlines() if not PAGE_NO.match(l)))
+        lines = txt.splitlines()
+        if dropped is not None and any(LABEL.match(l) for l in lines):
+            dropped.append(page.number + 1)
+        out.append(NL.join(l for l in lines if not PAGE_NO.match(l) and not LABEL.match(l)))
     return NL.join(out)
+
+
+def auto_note(doc: str, kind: str, loc: str, a: str, b: str) -> tuple[str, str]:
+    """(자동 분류, 직접 볼 우선순위). 사람 확인 전의 참고용 분류이며, 키워드로 알려진 레이아웃 차이를 걸러낼 뿐 판정이 아니다."""
+    t = f"{a} {b}"
+    if kind.startswith("설계상"):
+        return "DECISIONS 1단계: 쪽번호·'보도자료' 머리말 라벨은 의도적으로 버림", "낮음(설계)"
+    if kind == "숫자 개수 차이" and (doc, loc) in {("08", "'204'"), ("03", "'9'")}:
+        return "변환본이 더 많음: 세로 병합 셀 값을 모든 행에 반복하는 설계(DECISIONS 1단계 '병합 셀')의 결과로 확인(08: 204호 3행, 03: 9월 2행 + 중첩표 요약 줄)", "낮음(설계)"
+    if kind == "표 값 누락 후보" and doc == "12":
+        return "변환본 27행에 이름·전화가 각각 있음(PDF가 이름+전화를 한 칸으로 합쳐 읽음) → 값 있음", "낮음(오탐)"
+    if "보도시점" in t or "(지  면)" in t:
+        return "1쪽 머리부: '보도시점' 라벨과 일시 줄의 배치 차이(내용 같음, 변환본은 한 줄로 이음)", "낮음(레이아웃)"
+    if "행정혁신*" in t and doc in ("01", "05"):
+        return "PDF는 글로 읽은 상자가 변환본에는 표 줄로 있음(01.md 53행 '목표' 표에서 같은 문장 확인) → 오탐", "낮음(오탐)"
+    if "담당 부서" in t:
+        return "'담당 부서' 제목과 그 아래 표의 경계 차이(PDF는 표 영역을 글에서 뺐음). 표 자체는 값·위치 대조 통과", "낮음(레이아웃)"
+    if doc in ("01", "05") and ("목표" in t or "구성" in t or "붙임" in t or "참고" in t or ("행정혁신" in t and "국민신뢰" in t) or "국민신뢰" in t):
+        return "붙임/참고 부분의 상자·표 배치 차이(PDF는 표로 인식하지 못한 상자를 글 순서로 풀어 읽음)", "중간(눈으로 확인)"
+    if doc == "03":
+        return "<참고> 적용 전/후 예시 문서: 겹친 상자·말풍선을 PDF가 글 순서로 풀어 읽는 읽기 순서 차이(예: '내vv용'은 PDF 글자 겹침 잡음)", "중간(눈으로 확인)"
+    return "", "높음(자동 분류 못 함)"
 
 
 def compare_doc(doc_id: str, pdf_path: str, md_path: str) -> dict:
     pdf = pymupdf.open(pdf_path)
-    pages = [text_outside_tables(p) for p in pdf]       # 표는 ③에서 따로 비교 (칸 읽는 순서가 달라 글 비교에는 오탐이 쏟아짐)
+    dropped: list[int] = []
+    pages = [text_outside_tables(p, dropped) for p in pdf]       # 표는 ③에서 따로 비교 (칸 읽는 순서가 달라 글 비교에는 오탐이 쏟아짐)
     praw, offs = "", []
     for n, t in enumerate(pages, 1):
         offs.append((len(praw), n)); praw += t + "\n"
@@ -98,7 +125,7 @@ def compare_doc(doc_id: str, pdf_path: str, md_path: str) -> dict:
     mn, midx = norm_map(mraw)
     page_of = lambda pos: next(n for o, n in reversed(offs) if o <= pos)
     line_of = lambda pos: mraw.count("\n", 0, pos) + 1
-    rows = []
+    rows = [("설계상 제외(실제 차이 아님)", f"PDF {n}쪽", "머리말 라벨 '보도자료'(쪽번호 '- n -' 포함)", "변환본은 DECISIONS 1단계 규칙대로 버림") for n in dropped]
     for s, e in uncovered_spans(pn, mn):          # PDF에만 있는 구간
         a, b = pidx[s], pidx[e - 1] + 1
         anchor = mn.find(pn[max(0, s - K):s]) if s >= K else -1       # 바로 앞 글이 변환본의 어디인지
@@ -111,7 +138,9 @@ def compare_doc(doc_id: str, pdf_path: str, md_path: str) -> dict:
         ppos = pidx[anchor + K] if anchor >= 0 and anchor + K < len(pidx) else None
         rows.append(("변환본에만 있는 글", f"변환본 {line_of(a)}행", mraw[a:b].strip().replace("\n", " ⏎ "),
                      f"PDF {page_of(ppos)}쪽 근처: " + praw[ppos:ppos + 80].replace("\n", " ⏎ ") if ppos is not None else "(앞글 위치를 못 찾음)"))
-    pc, mc = numbers(praw), numbers(mraw)       # 숫자도 표 밖 글만 비교 (표 안 숫자는 ③)
+    # 숫자는 표 안팎 전부 비교 (PDF가 표로 인식하지 못한 표가 글로 남고, 변환본은 표로 가진 경우가 있어 글만 비교하면 어긋남). 쪽번호 줄은 뺀다
+    pfull = NL.join(l for p in pdf for l in p.get_text().splitlines() if not PAGE_NO.match(l))
+    pc, mc = numbers(pfull), numbers(mfull)
     for tok in sorted(set(pc) | set(mc)):
         if pc[tok] != mc[tok]:
             rows.append(("숫자 개수 차이", f"'{tok}'", f"PDF {pc[tok]}회", f"변환본 {mc[tok]}회"))
@@ -157,18 +186,19 @@ def main() -> None:
     for r in results:
         kinds = Counter(x[0] for x in r["rows"])
         tbl_ok = sum(1 for t in r["tables"] if t[6] == 0 and not t[8])
-        summary[r["doc"]] = (f"차이 후보 {len(r['rows'])}건 (PDF에만 {kinds['PDF에만 있는 글(문단 누락 후보)']}, 변환본에만 {kinds['변환본에만 있는 글']}, "
-                             f"숫자 {kinds['숫자 개수 차이']}, 표 칸 {kinds['표 칸 값 불일치 후보']}) / PDF 표 {r['n_pdf_tables']}개 중 값·위치 모두 일치 {tbl_ok}개 → '공식 PDF 대조 상세' 시트에서 눈으로 확인")
+        real = [x for x in r["rows"] if not x[0].startswith("설계상")]
+        summary[r["doc"]] = (f"차이 후보 {len(real)}건 (설계상 제외 {len(r['rows']) - len(real)}건 별도) (PDF에만 {kinds['PDF에만 있는 글(문단 누락 후보)']}, 변환본에만 {kinds['변환본에만 있는 글']}, "
+                             f"숫자 {kinds['숫자 개수 차이']}, 표 {kinds['표 값 누락 후보'] + kinds['표 칸 위치 불일치']}) / PDF 표 {r['n_pdf_tables']}개 중 값·위치 모두 일치 {tbl_ok}개 → '공식 PDF 대조 상세' 시트에서 눈으로 확인")
     for row in ws.iter_rows(min_row=2):
         doc = str(row[0].value)
-        ws.cell(row[0].row, col, summary.get(doc, "대조 안 함 (공식 PDF 미확보)"))
+        ws.cell(row[0].row, col, summary.get(doc, "대조 제외 (원래 PDF 문서라 변환 대조 대상 아님)"))
     if "공식 PDF 대조 상세" in wb.sheetnames:
         del wb["공식 PDF 대조 상세"]
     d = wb.create_sheet("공식 PDF 대조 상세")
-    d.append(["문서", "구분", "위치", "한쪽 원문", "다른 쪽 원문(근처)", "사람 확인 (진짜 차이 / 레이아웃 글자 / 표기 차이)", "메모"])
+    d.append(["문서", "구분", "위치", "한쪽 원문", "다른 쪽 원문(근처)", "자동 분류(참고)", "직접 볼 우선순위", "사람 확인 (진짜 차이 / 레이아웃 / 표기 차이 / 설계상 제외)", "메모"])
     for r in results:
         for x in r["rows"]:
-            d.append([r["doc"], *x])
+            d.append([r["doc"], *x, *auto_note(r["doc"], x[0], x[1], x[2], x[3])])
     t = wb["공식 PDF 대조 상세"] if False else None
     shp = wb.create_sheet("공식 PDF 표 모양") if "공식 PDF 표 모양" not in wb.sheetnames else wb["공식 PDF 표 모양"]
     shp.delete_rows(1, shp.max_row)
