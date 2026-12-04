@@ -1,5 +1,12 @@
 # 공문서 답변서 초안 에이전트 (doc-reply-agent)
 
+## 빠른 실행 (화면을 직접 띄우기)
+```bash
+pip install -r requirements.txt            # 처음 한 번. 프로젝트 폴더에 .env를 만들고 ANTHROPIC_API_KEY·AGENT_MODEL·JUDGE_MODEL을 채워야 함 (.env.example 참고)
+python -m src.ingest && python -m eval.run_eval --retrieval   # 처음 한 번: 문서 변환 + 검색 색인 만들기
+streamlit run app.py                       # 브라우저가 열리지 않으면 http://localhost:8501 접속 → '질의' 탭에서 질문 입력
+```
+
 공개 공문서(HWPX·PDF)를 구조화하고, **근거가 붙은 답변서 초안**을 만들고, **문장마다 근거를 검증**하고, 근거가 부족하면 **사람에게 승인받는** LangGraph 에이전트입니다.
 공공 문서 AI 활용을 주제로 한 개인 포트폴리오 프로젝트입니다. 이 문서의 숫자는 모두 `eval/outputs/`의 실제 측정값이며, 측정하지 않은 것은 "미확인"으로 적었습니다.
 
