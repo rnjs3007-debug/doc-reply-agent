@@ -1,0 +1,6 @@
+.env
+.venv/
+chroma/
+__pycache__/
+data/processed/
+private/

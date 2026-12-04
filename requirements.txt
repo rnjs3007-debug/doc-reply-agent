@@ -1,0 +1,21 @@
+# Python 3.12 기준. 0단계(2026-12-04)에 실제로 설치·확인한 버전으로 고정 (재현성)
+
+# LLM · 흐름
+langgraph==1.2.25
+langchain-anthropic==1.8.0
+langsmith==0.16.7
+python-dotenv==1.2.4
+
+# 검색 (로컬 임베딩 + 로컬 벡터 DB)
+sentence-transformers==6.3.0
+chromadb==1.5.9
+
+# 문서 변환
+lxml==6.2.1
+pymupdf==2.2
+
+# 평가 · 화면 · 테스트
+pandas==3.1.2
+openpyxl==3.1.5
+streamlit==1.68.0
+pytest==9.2.0

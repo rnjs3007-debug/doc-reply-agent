@@ -1,0 +1,86 @@
+"""그래프 흐름 테스트: 가짜 LLM·가짜 검색으로 분기만 확인한다 (API 호출 없음)."""
+import json
+
+from src.graph import ask, build_graph, parse_json, resume
+
+HITS = [{"chunk_id": "10_0001", "source_file": "10.hwpx", "section": "예산", "page": None, "score": 0.8,
+         "text": "2027년도 예산은 86조 2,971억 원으로 확정됐다."}]
+
+
+class Msg:
+    def __init__(self, c): self.content = c
+
+
+class FakeLLM:
+    """호출 순서대로 준비된 답을 돌려준다. 호출 수도 센다."""
+    def __init__(self, *replies): self.replies, self.calls = list(replies), 0
+    def invoke(self, prompt):
+        self.calls += 1
+        return Msg(self.replies.pop(0))
+
+
+def draft(*sents, sufficient=True):
+    return json.dumps({"summary": "예산", "sufficient": sufficient, "sentences": list(sents), "needs_check": []}, ensure_ascii=False)
+
+
+JUDGE_OK = json.dumps({"results": [{"i": 0, "supported": True, "reason": ""}]})
+JUDGE_NO = json.dumps({"results": [{"i": 0, "supported": False, "reason": "다름"}]})
+
+
+def run(llm, hits=HITS):
+    g = build_graph(llm=llm, search=lambda q, k=5: hits)
+    return g, ask(g, "예산은?", "t")
+
+
+def test_parse_json_with_wrapping():
+    assert parse_json('설명 ```json\n{"a": 1}\n``` 끝') == {"a": 1}
+
+
+def test_pass_goes_to_finalize():
+    llm = FakeLLM(draft("예산은 86조 2,971억 원이다. [근거1]"), JUDGE_OK)
+    _, out = run(llm)
+    assert out["result"]["status"] == "자동 검증 통과" and llm.calls == 2
+    assert "[근거1] 10.hwpx" in out["result"]["text"]
+
+
+def test_rule_failure_rewrites_once_then_passes():
+    llm = FakeLLM(draft("예산은 90조 원이다. [근거1]"), draft("예산은 86조 2,971억 원이다. [근거1]"), JUDGE_OK)
+    _, out = run(llm)
+    assert out["result"]["status"] == "자동 검증 통과" and llm.calls == 3   # 규칙 실패 시 judge는 부르지 않음
+
+
+def test_still_failing_after_rewrite_interrupts_then_approve():
+    llm = FakeLLM(draft("예산은 90조 원이다. [근거1]"), draft("예산은 91조 원이다. [근거1]"))
+    g, out = run(llm)
+    assert "interrupt" in out and out["interrupt"]["reason"] == "검증 실패"
+    done = resume(g, "t", "approve", "숫자 확인함")
+    assert done["result"]["status"] == "담당자 승인" and "담당자 메모: 숫자 확인함" in done["result"]["text"]
+
+
+def test_reject_after_interrupt():
+    g, out = run(FakeLLM(draft("틀린 90조 원 [근거1]"), draft("틀린 91조 원 [근거1]")))
+    assert resume(g, "t", "reject", "근거 다름")["result"]["status"] == "반려"
+
+
+def test_judge_unsupported_counts_as_failure():
+    llm = FakeLLM(draft("예산이 확정됐다. [근거1]"), JUDGE_NO, draft("예산이 확정됐다. [근거1]"), JUDGE_NO)
+    _, out = run(llm)
+    assert "interrupt" in out and llm.calls == 4   # 질의당 최대 4회
+
+
+def test_low_score_skips_llm():
+    llm = FakeLLM()
+    _, out = run(llm, hits=[{**HITS[0], "score": 0.2}])
+    assert "interrupt" in out and out["interrupt"]["reason"] == "근거 부족" and llm.calls == 0
+
+
+def test_model_says_insufficient_goes_to_human_without_rewrite():
+    llm = FakeLLM(draft(sufficient=False))
+    _, out = run(llm)
+    assert out["interrupt"]["reason"] == "근거 부족" and llm.calls == 1
+
+
+def test_unparsable_draft_is_not_passed():
+    llm = FakeLLM("이건 JSON이 아님", "역시 아님")
+    _, out = run(llm)
+    assert "interrupt" in out
