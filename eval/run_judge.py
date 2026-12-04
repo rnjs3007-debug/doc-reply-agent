@@ -17,6 +17,7 @@ from .judge import CRITERIA, JUDGE_PROMPT, average, find_drops, parse_scores, to
 from .run_eval import load_questions
 
 OUT = Path("eval/outputs")
+NL = chr(10)
 
 
 def expected_calls(n: int) -> dict:
@@ -74,7 +75,7 @@ def _judge(llm, rec: dict) -> None:
     rec["answer_chars"] = len(rec["answer"])
 
 
-def run(version: str, yes: bool) -> None:
+def run(version: str, yes: bool, tag: str = "") -> None:
     from src.graph import build_graph
     from src.llm import make_llm
     qs = load_questions()
@@ -85,7 +86,7 @@ def run(version: str, yes: bool) -> None:
         print("--yes 를 붙여야 실행합니다.")
         return
     OUT.mkdir(parents=True, exist_ok=True)
-    part = OUT / f"judge_{version}.partial.jsonl"
+    part = OUT / f"judge_{version}{tag}.partial.jsonl"
     done = _load_partial(part)
     g, llm, errors = build_graph(prompt=version), make_llm("judge"), 0
     for q in qs:
@@ -111,7 +112,7 @@ def run(version: str, yes: bool) -> None:
                 sys.exit(1)
     recs = [done_ for done_ in _load_partial(part).values() if "scores" in done_]
     recs.sort(key=lambda r: r["id"])
-    (OUT / f"judge_{version}.json").write_text(json.dumps(
+    (OUT / f"judge_{version}{tag}.json").write_text(json.dumps(
         {"version": version, "agent_calls": sum(r["agent_calls"] for r in recs),
          "judge_calls": sum(r["judge_calls"] for r in recs), "records": recs}, ensure_ascii=False, indent=1), encoding="utf-8")
     avg = average([{k: r["scores"][k]["score"] for k in CRITERIA} for r in recs])
@@ -169,8 +170,67 @@ def compare() -> None:
         for k in CRITERIA:
             if abs(s2[i][k] - s1[i][k]) >= 2:
                 ws4.append([i, CRITERIA[k], s1[i][k], s2[i][k], s2[i][k] - s1[i][k], v2[i]["scores"][k]["reason"]])
+    if (OUT / "judge_v1_limit8k.json").exists() and (OUT / "judge_v2_limit8k.json").exists():
+        add_limit_sheets(wb, v1, v2, s1, s2)
     wb.save(OUT / "judge_v1_v2.xlsx")
     print("저장:", OUT / "judge_v1_v2.xlsx", "| 하락 문항", len(find_drops({i: s1[i] for i in keep}, {i: s2[i] for i in keep})), "개")
+
+
+def is_truncated(rec: dict) -> bool:
+    """출력 한도에 걸려 빈 답이 된 문항으로 본다: 답변 문장이 하나도 없고 사람 검토로 간 경우 (정상 문항 20개 중에는 근거 부족 사례가 없다)."""
+    return rec["status"].startswith("답변 없음") or rec["route"].startswith("사람 검토")
+
+
+def _pair_table(ws, title: str, a: dict, b: dict, ids_ex: list[int], names=("V1", "V2")) -> None:
+    """a, b: {id: {기준: 점수}}. 잘림 문항을 뺀 평균과 전체 평균을 나란히."""
+    ws.append([title])
+    ws.append(["기준", f"{names[0]} (잘림 제외)", f"{names[1]} (잘림 제외)", "변화", f"{names[0]} (전체)", f"{names[1]} (전체)", "변화"])
+    ex1, ex2 = average([a[i] for i in ids_ex]), average([b[i] for i in ids_ex])
+    al1, al2 = average(list(a.values())), average(list(b.values()))
+    for k in [*CRITERIA, "total"]:
+        ws.append([CRITERIA.get(k, "전체 평균"), round(ex1[k], 2), round(ex2[k], 2), round(ex2[k] - ex1[k], 2),
+                   round(al1[k], 2), round(al2[k], 2), round(al2[k] - al1[k], 2)])
+    ws.append([])
+
+
+def add_limit_sheets(wb, o1: dict, o2: dict, so1: dict, so2: dict) -> None:
+    """옛 한도(2048)와 새 한도(8192)의 세 비교. o1/o2 = 옛 한도 V1(J2 재채점)/V2 기록, 새 한도는 judge_*_limit8k.json."""
+    load = lambda f: {r["id"]: r for r in json.loads((OUT / f).read_text(encoding="utf-8"))["records"]}
+    n1, n2 = load("judge_v1_limit8k.json"), load("judge_v2_limit8k.json")
+    sc = lambda recs: {i: {k: r["scores"][k]["score"] for k in CRITERIA} for i, r in recs.items()}
+    sn1, sn2 = sc(n1), sc(n2)
+    ws = wb.create_sheet("세 비교", 0)
+    cut_old = sorted(i for i in o1 if is_truncated(o1[i]) or is_truncated(o2[i]))
+    cut_new = sorted(i for i in n1 if is_truncated(n1[i]) or is_truncated(n2[i]))
+    _pair_table(ws, f"① 옛 한도(2048) V1→V2. 잘림 제외 = Q{cut_old} 제외", so1, so2, [i for i in so1 if i not in cut_old])
+    _pair_table(ws, f"② 새 한도(8192) V1→V2. 잘림 제외 = {('Q' + str(cut_new)) if cut_new else '제외 문항 없음'}", sn1, sn2, [i for i in sn1 if i not in cut_new])
+    ws.append(["③ 옛 한도 → 새 한도 (같은 프롬프트, 잘림·사람 검토)"])
+    ws.append(["", "옛 V1", "새 V1", "옛 V2", "새 V2"])
+    cnt = lambda recs, f: sum(f(r) for r in recs.values())
+    ws.append(["사람 검토 문항 수 (20문항 중)"] + [cnt(x, lambda r: r["route"].startswith("사람 검토")) for x in (o1, n1, o2, n2)])
+    ws.append(["사람 검토 비율"] + [f"{cnt(x, lambda r: r['route'].startswith('사람 검토')) / len(x):.0%}" for x in (o1, n1, o2, n2)])
+    ws.append(["잘림(빈 답) 문항 수"] + [cnt(x, is_truncated) for x in (o1, n1, o2, n2)])
+    ws.append(["평균 답변 길이(글자)"] + [round(cnt(x, lambda r: r["answer_chars"]) / len(x)) for x in (o1, n1, o2, n2)])
+    ws.append(["에이전트 호출 수"] + [cnt(x, lambda r: r["agent_calls"]) for x in (o1, n1, o2, n2)])
+    ws.append(["※ 옛 V1은 J1로 채점한 뒤 J2로 재채점한 값. 새 V1·V2는 J2로 바로 채점. 같은 질문에서도 모델 출력이 매번 달라 답변이 바뀐다 (한도 효과와 무작위 변동이 섞임)"])
+    ws.append([])
+    ws.append(["문항별 전체 점수(4기준 평균)", "옛 V1", "새 V1", "옛 V2", "새 V2"])
+    for i in sorted(o1):
+        ws.append([f"Q{i}", *[round(total(x[i]), 2) for x in (so1, sn1, so2, sn2)]])
+    ws2 = wb.create_sheet("새 한도 문항별")
+    ws2.append(["id", "질문", *[f"V1 {CRITERIA[k]}" for k in CRITERIA], *[f"V2 {CRITERIA[k]}" for k in CRITERIA], "V1 경로", "V2 경로", "V1 답변", "V2 답변", "V2 Judge 근거"])
+    for i in sorted(n1):
+        ws2.append([i, n1[i]["question"], *[sn1[i][k] for k in CRITERIA], *[sn2[i][k] for k in CRITERIA], n1[i]["route"], n2[i]["route"],
+                    n1[i]["answer"], n2[i]["answer"], NL.join(f"{CRITERIA[k]}: {n2[i]['scores'][k]['reason']}" for k in CRITERIA)])
+    ws3 = wb.create_sheet("새 한도 하락·큰 변화")
+    ws3.append(["새 한도 V1→V2에서 전체 점수가 내린 문항, 그리고 한 칸이 2점 이상 달라진 칸"])
+    ws3.append(["id", "구분", "내용", "V2 Judge 근거"])
+    for d in find_drops(sn1, sn2):
+        ws3.append([d["id"], "하락", ", ".join(f"{CRITERIA[k]} {a}→{b}" for k, (a, b) in d["drops"].items()), " / ".join(n2[d["id"]]["scores"][k]["reason"] for k in d["drops"])])
+    for i in sorted(sn1):
+        for k in CRITERIA:
+            if k != "format" and abs(sn2[i][k] - sn1[i][k]) >= 2:
+                ws3.append([i, "±1 초과(양식 제외)", f"{CRITERIA[k]} {sn1[i][k]}→{sn2[i][k]}", n2[i]["scores"][k]["reason"]])
 
 
 if __name__ == "__main__":
@@ -179,5 +239,6 @@ if __name__ == "__main__":
     ap.add_argument("--version")
     ap.add_argument("--yes", action="store_true", help="없으면 예상 호출 수만 출력하고 실행하지 않음")
     ap.add_argument("--compare", action="store_true")
+    ap.add_argument("--tag", default="", help="결과 파일 이름 뒤에 붙임 (예: _limit8k). 기존 결과를 덮어쓰지 않기 위함")
     a = ap.parse_args()
-    compare() if a.compare else run(a.version, a.yes)
+    compare() if a.compare else run(a.version, a.yes, a.tag)
