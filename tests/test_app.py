@@ -1,0 +1,60 @@
+"""6단계: Streamlit 화면을 AppTest로 실행해 오류 없이 도는지, 질의 → 초안 → 검토 승인 흐름이 되는지 확인 (가짜 LLM·검색, API 호출 없음)."""
+import json
+from pathlib import Path
+
+from streamlit.testing.v1 import AppTest
+
+from src.graph import build_graph
+
+
+class Msg:
+    def __init__(self, c): self.content = c
+
+
+class Fake:
+    def __init__(self, *r): self.r = list(r)
+    def invoke(self, prompt): return Msg(self.r.pop(0) if len(self.r) > 1 else self.r[0])
+
+
+HITS = [{"chunk_id": "10_0001", "source_file": "10.hwpx", "section": "예산", "page": None, "score": 0.8,
+         "text": "2027년도 예산은 86조 2,971억 원으로 확정됐다."}]
+
+
+def draft(*s):
+    return json.dumps({"summary": "예산을 묻는 질의임", "sufficient": True, "sentences": list(s), "needs_check": []}, ensure_ascii=False)
+
+
+JUDGE_OK = json.dumps({"results": [{"i": 0, "supported": True, "reason": ""}]})
+
+
+def app(llm) -> AppTest:
+    at = AppTest.from_file(str(Path(__file__).resolve().parent.parent / "app.py"), default_timeout=30)
+    at.session_state["graph"] = build_graph(llm=llm, search=lambda q, k=5: HITS, prompt="v2")
+    return at.run()
+
+
+def test_app_loads_without_error():
+    at = app(Fake(draft("x")))
+    assert not at.exception
+    assert len(at.tabs) == 3
+
+
+def test_query_to_draft_shows_green_sentence_and_status():
+    at = app(Fake(draft("예산은 86조 2,971억 원으로 확정됨 [근거1]"), JUDGE_OK))
+    at.text_input(key="question").set_value("예산은?")
+    at.button[0].click().run()
+    assert not at.exception
+    assert any("✔ 예산은 86조 2,971억 원" in m.value for m in at.markdown)
+    assert any("자동 검증 통과" in s.value for s in at.success)
+
+
+def test_failed_verification_goes_to_review_and_approve_resumes():
+    at = app(Fake(draft("예산은 90조 원임 [근거1]")))        # 숫자가 근거와 달라 재작성 후에도 실패 → 사람 검토
+    at.text_input(key="question").set_value("예산은?")
+    at.button[0].click().run()
+    assert not at.exception and len(at.session_state["pending"]) == 1
+    assert "검토 대기 (1)" in at.tabs[2].label
+    approve = [b for b in at.button if b.label == "승인"][0]
+    approve.click().run()
+    assert not at.exception and len(at.session_state["pending"]) == 0
+    assert at.session_state["done"][0][1].startswith("답변 없음")   # 검증 못 넘은 문장은 승인해도 본문에서 빠짐

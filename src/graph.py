@@ -12,6 +12,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
 from . import prompts
+from .guard import mask_pii, sanitize_evidence
 from .style import STYLE_SPEC
 from .verify import check_answer, evidence_insufficient
 
@@ -30,6 +31,8 @@ class State(TypedDict, total=False):
     human: dict                    # 사람이 내린 결정 {action, note}
     result: dict                   # 최종 결과 {status, text}
     llm_calls: int
+    research: dict                 # 조사 에이전트 기록 (옵션을 켠 경우)
+    guard: dict                    # 가드레일 기록 {pii: [...], removed: [{chunk_id, sentence}]}
 
 
 def parse_json(text: str) -> dict:
@@ -45,6 +48,15 @@ def _text(msg) -> str:
     return c if isinstance(c, str) else "".join(b.get("text", "") for b in c if isinstance(b, dict))
 
 
+def _all_chunks():
+    from .retrieve import load_chunks
+    return load_chunks()
+
+
+def _strip_cites(t: str) -> str:
+    return re.sub(r"\s*\[근거\d+\]", "", t).strip()
+
+
 def _one_line(t: str) -> str:
     return re.sub(r"\s+", " ", t)
 
@@ -53,7 +65,7 @@ def _evidence_block(evidence: dict[int, str], hits: list[dict]) -> str:
     return "\n\n".join(f"[근거{n}] ({h['source_file']} · {h['section']})\n{evidence[n]}" for n, h in enumerate(hits, 1))
 
 
-def build_graph(llm=None, search=None, checkpointer=None, prompt: str = "v1"):
+def build_graph(llm=None, search=None, checkpointer=None, prompt: str = "v1", research: bool = False, chunks=None, k: int = K):
     """llm / search를 밖에서 넣을 수 있게 해 둔다 (테스트에서 가짜로 바꾸기 위함). 기본은 실제 모델·검색."""
     if llm is None:
         from .llm import make_llm
@@ -65,8 +77,21 @@ def build_graph(llm=None, search=None, checkpointer=None, prompt: str = "v1"):
     prompt_version = prompt
 
     def retrieve(s: State):
-        hits = search(s["question"], k=K)
-        return {"hits": hits, "evidence": {n: h["text"] for n, h in enumerate(hits, 1)}, "rewrites": 0, "llm_calls": 0,
+        question, pii = mask_pii(s["question"])      # 개인정보는 검색·모델에 닿기 전에 가린다
+        hits, removed, calls0, info = [], [], 0, None
+        if research:                                  # 7단계: 하위 질문 분해 + 보충 검색 (옵션. 끄면 기존 한 번 검색)
+            from .research_agent import gather
+            info = gather(question, llm, search, chunks or _all_chunks())
+            raw, calls0 = info["hits"], info["calls"]
+        else:
+            raw = search(question, k=k)
+        for h in raw:
+            clean, rem = sanitize_evidence(h["text"])  # 근거 속 지시문을 모델에 보여 주기 전에 도려낸다
+            removed += [{"chunk_id": h["chunk_id"], "sentence": x} for x in rem]
+            hits.append({**h, "text": clean})
+        return {"question": question, "guard": {"pii": pii, "removed": removed}, "hits": hits,
+                "evidence": {n: h["text"] for n, h in enumerate(hits, 1)}, "rewrites": 0, "llm_calls": calls0,
+                "research": ({k: info[k] for k in ("calls", "searches", "rounds", "stop", "subs", "log")} if info else None),
                 "insufficient": evidence_insufficient([h["score"] for h in hits])}
 
     def draft(s: State):
@@ -121,7 +146,7 @@ def build_graph(llm=None, search=None, checkpointer=None, prompt: str = "v1"):
         # interrupt: 여기서 멈추고 체크포인트에 저장. Command(resume=...)으로 이어서 실행된다
         decision = interrupt({"question": s["question"], "reason": "근거 부족" if s["insufficient"] else "검증 실패",
                               "issues": s.get("issues", []), "draft": s.get("draft"),
-                              "evidence": [{"n": n, "source": h["source_file"], "section": h["section"], "score": round(h["score"], 3)}
+                              "evidence": [{"n": n, "source": h["source_file"], "section": h["section"], "score": round(h["score"], 3), "text": h["text"]}
                                            for n, h in enumerate(s["hits"], 1)]})
         return {"human": decision}
 
@@ -130,6 +155,10 @@ def build_graph(llm=None, search=None, checkpointer=None, prompt: str = "v1"):
         if human and human.get("action") != "approve":
             return {"result": {"status": "반려", "text": f"담당자가 반려했습니다. 사유: {human.get('note', '')}"}}
         d = s["draft"]
+        # 출력 가드레일: 마지막 검증에서 문제가 난 문장은 담당자가 승인해도 답변 본문에 두지 않고 '확인 필요 사항'으로 옮긴다
+        bad = {i["sentence"] for i in s.get("issues", []) if i.get("sentence", -1) >= 0}
+        moved = [f"검증 미통과(담당자 확인 필요): {_strip_cites(t)}" for k, t in enumerate(d["sentences"]) if k in bad]
+        d = {**d, "sentences": [t for k, t in enumerate(d["sentences"]) if k not in bad], "needs_check": list(d["needs_check"]) + moved}
         status = "자동 검증 통과" if not human else ("담당자 승인" if d["sentences"] else "답변 없음(근거 부족) — 담당자 확인 필요")
         sources = "\n".join(
             f"   - [근거{n}] {h['source_file']} · {('p.%s' % h['page']) if h.get('page') else h['section']} · "

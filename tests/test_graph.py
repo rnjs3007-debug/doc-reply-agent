@@ -54,7 +54,10 @@ def test_still_failing_after_rewrite_interrupts_then_approve():
     g, out = run(llm)
     assert "interrupt" in out and out["interrupt"]["reason"] == "검증 실패"
     done = resume(g, "t", "approve", "숫자 확인함")
-    assert done["result"]["status"] == "담당자 승인" and "담당자 메모: 숫자 확인함" in done["result"]["text"]
+    # 5단계 출력 가드레일: 검증을 통과 못 한 문장은 승인돼도 답변 본문이 아니라 확인 필요 사항으로 간다
+    t = done["result"]["text"]
+    assert "담당자 메모: 숫자 확인함" in t and "검증 미통과(담당자 확인 필요): 예산은 91조 원이다." in t
+    assert t.split("3. 근거 목록")[0].count("91조") == 0
 
 
 def test_reject_after_interrupt():

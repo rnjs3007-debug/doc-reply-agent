@@ -56,7 +56,7 @@ def _answer(g, version: str, q: dict) -> dict:
     return {"id": q["id"], "type": q["type"], "question": q["question"], "gold_points": q["gold_points"],
             "route": route, "status": out["result"]["status"], "answer": out["result"]["text"],
             "verify_issues": out.get("issues", []),           # 마지막 검증에서 남은 문제 (비어 있으면 통과)
-            "agent_calls": out["llm_calls"], "judge_calls": 0,
+            "agent_calls": out["llm_calls"], "judge_calls": 0, "research": out.get("research"),
             "hits": [{k: h[k] for k in ("chunk_id", "source_file", "section", "text")} for h in out["hits"]]}
 
 
@@ -75,11 +75,14 @@ def _judge(llm, rec: dict) -> None:
     rec["answer_chars"] = len(rec["answer"])
 
 
-def run(version: str, yes: bool, tag: str = "") -> None:
+def run(version: str, yes: bool, tag: str = "", research: bool = False, k: int = 5) -> None:
     from src.graph import build_graph
     from src.llm import make_llm
     qs = load_questions()
     e = expected_calls(len(qs))
+    if research:   # 조사 에이전트: 질의당 계획 1회 + 점검 1~2회가 더 든다
+        e = {**e, "agent_typical": e["agent_typical"] + 2 * len(qs), "agent_max": e["agent_max"] + 3 * len(qs)}
+        e["total_typical"], e["total_max"] = e["agent_typical"] + e["judge_typical"], e["agent_max"] + e["judge_max"]
     print(f"[프롬프트 {version}] 문항 {len(qs)}개 / 예상 LLM 호출: 에이전트 보통 {e['agent_typical']}회(최대 {e['agent_max']}) "
           f"+ Judge 보통 {e['judge_typical']}회(최대 {e['judge_max']}) = 보통 {e['total_typical']}회, 최대 {e['total_max']}회")
     if not yes:
@@ -88,7 +91,7 @@ def run(version: str, yes: bool, tag: str = "") -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     part = OUT / f"judge_{version}{tag}.partial.jsonl"
     done = _load_partial(part)
-    g, llm, errors = build_graph(prompt=version), make_llm("judge"), 0
+    g, llm, errors = build_graph(prompt=version, research=research, k=k), make_llm("judge"), 0
     for q in qs:
         rec = done.get(q["id"])
         if rec and "scores" in rec:
@@ -239,6 +242,8 @@ if __name__ == "__main__":
     ap.add_argument("--version")
     ap.add_argument("--yes", action="store_true", help="없으면 예상 호출 수만 출력하고 실행하지 않음")
     ap.add_argument("--compare", action="store_true")
+    ap.add_argument("--k", type=int, default=5, help="검색해서 초안에 넘기는 근거 수 (기본 5)")
+    ap.add_argument("--research", action="store_true", help="7단계 조사 에이전트를 켜고 실행 (예상 호출 수가 늘어남)")
     ap.add_argument("--tag", default="", help="결과 파일 이름 뒤에 붙임 (예: _limit8k). 기존 결과를 덮어쓰지 않기 위함")
     a = ap.parse_args()
-    compare() if a.compare else run(a.version, a.yes, a.tag)
+    compare() if a.compare else run(a.version, a.yes, a.tag, a.research, a.k)
