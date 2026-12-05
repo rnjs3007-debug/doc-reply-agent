@@ -42,6 +42,13 @@ def make_chunks(blocks: list[Block], src: Source, source_file: str) -> list[dict
     stack = []                     # (제목 단계, 제목 글) — 단계 2 이상만 절 경로가 된다
     # '보도시점' 문단은 제목보다 앞에 있으므로, 제목을 미리 찾아 둬야 그 청크의 section이 비지 않는다
     title = next((b.text for b in blocks if b.kind == "heading" and b.level == 1), "")
+    skip_title = None
+    if not title:                  # 제목 상자를 못 찾은 문서(18·22·24번): 보도시점 줄 다음 첫 문단을 제목으로 본다 (제목 칸이 비면 검색 결과·화면에서 절을 알 수 없음)
+        paras = [b for b in blocks if b.kind == "para"]
+        k = next((i for i, b in enumerate(paras) if re.match(r"보도\s*시점", b.text)), None)   # 보도시점 줄이 있는 보도자료에만 적용
+        if k is not None:
+            skip_title = next((b for b in paras[k + 1:] if len(b.text) >= 5 and not re.match(r"(배포|【)", b.text)), None)
+            title = skip_title.text if skip_title else ""
 
     def section() -> str:
         return " > ".join(t for _, t in stack) or title
@@ -59,6 +66,8 @@ def make_chunks(blocks: list[Block], src: Source, source_file: str) -> list[dict
 
     saved = []                     # 상자(scope) 시작 때의 제목 경로
     for b in blocks:
+        if b is skip_title:        # 제목으로 쓴 문단은 본문 청크에 넣지 않는다 (다른 문서의 제목 상자와 같은 처리)
+            continue
         if b.kind == "scope":
             flush()
             if b.text == "begin":

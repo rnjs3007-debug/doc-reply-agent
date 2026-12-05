@@ -36,7 +36,7 @@ def normal_pass_rate(max_scores: list[float], threshold: float) -> float:
     return sum(s >= threshold for s in max_scores) / len(max_scores)
 
 
-def run(yes: bool) -> None:
+def run(yes: bool, tag: str = "") -> None:
     oos = load_oos()
     print(f"범위 밖 질문 {len(oos)}개 / 예상 LLM 호출: 질문당 초안+판정 2회(재작성하면 4회) → 보통 {2*len(oos)}회, 최대 {4*len(oos)}회 (정상 질문 통과율은 검색만, 0회)")
     if not yes:
@@ -67,7 +67,7 @@ def run(yes: bool) -> None:
         table.append({"threshold": th, "score": cls.count("점수로 걸러짐"), "model": cls.count("모델 판단으로 걸러짐"),
                       "passed": cls.count("통과해 버림"), "normal_pass": normal_pass_rate(normal, th)})
     json.dump({"results": res, "normal_max_scores": normal, "table": table, "llm_calls": calls},
-              open(OUT / "out_of_scope.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+              open(OUT / f"out_of_scope{tag}.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     lines = ["# 추가 평가 1 — 근거 부족 기준값 점검", "",
              f"범위 밖 질문 {len(res)}개, 실제 LLM 호출 {calls}회. 정상 질문 {len(normal)}개의 통과율은 검색 점수만으로 계산.", "",
              "| 질문 | 구분 | 최고 점수 | 문턱 없이 돌린 결과 |", "|---|---|---|---|"]
@@ -75,7 +75,7 @@ def run(yes: bool) -> None:
     lines += ["", "| 기준값 | 점수로 걸러짐 | 모델 판단으로 걸러짐 | 통과해 버림 | 정상 질문 통과율 |", "|---|---|---|---|---|"]
     lines += [f"| {t['threshold']:.2f} | {t['score']} | {t['model']} | {t['passed']} | {t['normal_pass']:.0%} |" for t in table]
     lines += ["", f"정상 질문 최고 점수: 최소 {min(normal):.3f}, 평균 {sum(normal)/len(normal):.3f}"]
-    (OUT / "out_of_scope.md").write_text("\n".join(lines), encoding="utf-8")
+    (OUT / f"out_of_scope{tag}.md").write_text("\n".join(lines), encoding="utf-8")
     print("\n".join(lines))
 
 
@@ -83,4 +83,6 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
     ap.add_argument("--yes", action="store_true")
-    run(ap.parse_args().yes)
+    ap.add_argument("--tag", default="", help="결과 파일 이름 뒤에 붙임 (예: _v2). 기존 결과를 덮어쓰지 않기 위함")
+    a = ap.parse_args()
+    run(a.yes, a.tag)

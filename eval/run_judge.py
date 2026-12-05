@@ -46,8 +46,10 @@ def _append(path: Path, rec: dict) -> None:
 
 
 def _answer(g, version: str, q: dict) -> dict:
+    import src.graph as G
     from src.graph import ask, resume
     tid = f"{version}-{q['id']}"
+    fails0 = G.STRUCT_FAILS
     out = ask(g, q["question"], tid)
     route = "자동 검증 통과"
     if "interrupt" in out:      # 평가에서는 사람이 없으므로 승인으로 이어 가되, 어느 경로였는지 기록한다
@@ -57,6 +59,7 @@ def _answer(g, version: str, q: dict) -> dict:
             "route": route, "status": out["result"]["status"], "answer": out["result"]["text"],
             "verify_issues": out.get("issues", []),           # 마지막 검증에서 남은 문제 (비어 있으면 통과)
             "agent_calls": out["llm_calls"], "judge_calls": 0, "research": out.get("research"),
+            "struct_fails": G.STRUCT_FAILS - fails0,         # 이 문항에서 구조화 출력(형식)을 못 읽은 횟수
             "hits": [{k: h[k] for k in ("chunk_id", "source_file", "section", "text")} for h in out["hits"]]}
 
 
@@ -75,10 +78,10 @@ def _judge(llm, rec: dict) -> None:
     rec["answer_chars"] = len(rec["answer"])
 
 
-def run(version: str, yes: bool, tag: str = "", research: bool = False, k: int = 5) -> None:
+def run(version: str, yes: bool, tag: str = "", research: bool = False, k: int = 5, only: str = "") -> None:
     from src.graph import build_graph
     from src.llm import make_llm
-    qs = load_questions()
+    qs = [q for q in load_questions() if not only or q["type"] == only]      # --only 복합: 복합 질문만 (조사 에이전트 비교용)
     e = expected_calls(len(qs))
     if research:   # 조사 에이전트: 질의당 계획 1회 + 점검 1~2회가 더 든다
         e = {**e, "agent_typical": e["agent_typical"] + 2 * len(qs), "agent_max": e["agent_max"] + 3 * len(qs)}
@@ -244,6 +247,7 @@ if __name__ == "__main__":
     ap.add_argument("--compare", action="store_true")
     ap.add_argument("--k", type=int, default=5, help="검색해서 초안에 넘기는 근거 수 (기본 5)")
     ap.add_argument("--research", action="store_true", help="7단계 조사 에이전트를 켜고 실행 (예상 호출 수가 늘어남)")
+    ap.add_argument("--only", default="", choices=["", "단일", "복합"], help="이 유형의 문항만 실행")
     ap.add_argument("--tag", default="", help="결과 파일 이름 뒤에 붙임 (예: _limit8k). 기존 결과를 덮어쓰지 않기 위함")
     a = ap.parse_args()
-    compare() if a.compare else run(a.version, a.yes, a.tag, a.research, a.k)
+    compare() if a.compare else run(a.version, a.yes, a.tag, a.research, a.k, a.only)

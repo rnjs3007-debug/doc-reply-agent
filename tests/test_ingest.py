@@ -246,10 +246,36 @@ def test_real_chunks_file_fields_and_metadata():
     assert len({c["chunk_id"] for c in chunks}) == len(chunks)
     assert {c["doc_id"] for c in chunks} == {f"{i:02d}" for i in range(1, 32)}
     assert all(c["text"].strip() and c["agency"] and c["date"] for c in chunks)
-    # section(절 제목)이 비는 것은 '제목 상자(2x1 표)를 못 찾은' 18·22·24번의 앞쪽 청크뿐 (알려진 한계, PROGRESS.md 참고)
-    assert {c["doc_id"] for c in chunks if not c["section"]} <= {"18", "22", "24"}
+    assert all(c["section"] for c in chunks)       # 제목 상자를 못 찾은 18·22·24번도 첫 문단을 제목으로 써서 비지 않음
     assert all(c["chunk_id"].startswith(c["doc_id"] + "_") for c in chunks)
     ten = [c for c in chunks if c["doc_id"] == "10"]
     assert (ten[0]["agency"], ten[0]["date"]) == ("행정안전부", "2026-12-03")
     body = next(c for c in ten if c["text"].startswith("첫째"))
     assert "국민안전" not in body["section"]          # 상자 안 제목이 본문 절 이름으로 새지 않음
+
+
+def test_title_fallback_when_no_title_box():
+    """제목 상자(단계 1 제목)가 없으면 '보도시점' 다음 첫 문단을 제목(section)으로 쓰고, 본문 청크에는 넣지 않는다."""
+    blocks = [Block("para", "보도시점 즉시 배포 2026. 11. 25.(수)"), Block("para", "법령정보 실험실에 초대합니다!"), Block("para", "본문 한 문단")]
+    ch = make_chunks(blocks, SRC, "f")
+    assert [(c["section"], c["text"]) for c in ch] == [("법령정보 실험실에 초대합니다!", "보도시점 즉시 배포 2026. 11. 25.(수)\n본문 한 문단")]
+
+
+def test_title_fallback_not_used_when_title_exists():
+    ch = make_chunks([Block("heading", "진짜 제목", 1), Block("para", "첫 문단입니다 길어요")], SRC, "f")
+    assert [(c["section"], c["text"]) for c in ch] == [("진짜 제목", "첫 문단입니다 길어요")]
+
+
+def test_chunks_01_to_13_byte_identical_to_first_ingest():
+    """제목 대비 로직·문서 추가 뒤에도 01~13번 청크(ID·텍스트·section·메타 전부)가 처음 변환 결과와 같아야 기존 시험지 정답이 유효하다."""
+    import hashlib
+    path = Path("data/processed/chunks.jsonl")
+    if not path.exists():
+        pytest.skip("python -m src.ingest 를 먼저 실행")
+    want = json.loads(Path("tests/fixtures/chunks_01_13.sha256.json").read_text())
+    got = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        c = json.loads(line)
+        if int(c["doc_id"]) <= 13:
+            got[c["chunk_id"]] = hashlib.sha256(json.dumps(c, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+    assert got == want

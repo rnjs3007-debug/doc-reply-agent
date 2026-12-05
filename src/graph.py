@@ -44,7 +44,20 @@ def parse_json(text: str) -> dict:
     return json.loads(m.group())
 
 
+STRUCT_FAILS = 0     # 구조화 출력을 못 읽은 누적 횟수 (평가에서 '형식 오류 건수'로 센다)
+
+
 def invoke_structured(llm, schema, prompt: str):
+    """호출 실패를 STRUCT_FAILS에 세고 그대로 다시 던진다."""
+    global STRUCT_FAILS
+    try:
+        return _invoke_structured(llm, schema, prompt)
+    except ValueError:
+        STRUCT_FAILS += 1
+        raise
+
+
+def _invoke_structured(llm, schema, prompt: str):
     """LLM 답을 Pydantic 객체로 받는다. 실제 모델(ChatAnthropic)은 with_structured_output으로 형식을 강제하고,
     그 기능이 없는 가짜 모델(테스트)·다른 제공자는 예전처럼 JSON을 잘라 읽어 같은 검증을 거친다. 못 읽으면 ValueError."""
     if hasattr(llm, "with_structured_output"):
