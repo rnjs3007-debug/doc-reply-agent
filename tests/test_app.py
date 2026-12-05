@@ -50,8 +50,8 @@ def test_summary_card_and_sidebar():
     at.text_input(key="question").set_value("예산은?")
     press(at, "초안 만들기")
     assert any("자동 통과" in m.value for m in at.markdown)
-    assert [m.label for m in at.metric] == ["LLM 호출", "걸린 시간"] and at.metric[0].value == "2회"
-    assert any("0.933" in m.value for m in at.sidebar.markdown)
+    assert [m.label for m in at.metric][-2:] == ["LLM 호출", "걸린 시간"] and at.metric[-2].value == "2회"
+    assert [m.value for m in at.metric][:3] == ["3.98 → 4.75", "0.933", "19/20칸"]
 
 
 def test_app_loads_without_error():
@@ -65,7 +65,7 @@ def test_query_to_draft_shows_green_sentence_and_status():
     at.text_input(key="question").set_value("예산은?")
     press(at, "초안 만들기")
     assert not at.exception
-    assert any("✔ 예산은 86조 2,971억 원" in m.value for m in at.markdown)
+    assert any("✔ 예산은 86조 2,971억 원으로 확정됨" in m.value and ":small[근거1]" in m.value and "[근거1]" not in m.value.replace(":small[근거1]", "") for m in at.markdown)
     assert any("자동 검증 통과" in m.value for m in at.markdown)
 
 
@@ -74,7 +74,7 @@ def test_failed_verification_goes_to_review_and_approve_resumes():
     at.text_input(key="question").set_value("예산은?")
     press(at, "초안 만들기")
     assert not at.exception and len(at.session_state["pending"]) == 1
-    assert "검토 대기 (1)" in at.tabs[2].label
+    assert "검토 대기 (1)" in at.tabs[1].label
     approve = [b for b in at.button if b.label == "승인"][0]
     approve.click().run()
     assert not at.exception and len(at.session_state["pending"]) == 0
@@ -84,8 +84,16 @@ def test_failed_verification_goes_to_review_and_approve_resumes():
 def test_sidebar_shows_short_title_and_doc_tab_renders_markdown():
     at = app(Fake(draft("x")))
     caps = [c.value for c in at.sidebar.caption]
-    assert any(c.startswith("01 · ") and "행정안전부" not in c and "2025-11-03" in c for c in caps)
+    assert "01 · 윤리원칙 마련 추진 · 2025-11-03" in caps
+    assert sum(1 for c in caps if c[:2].isdigit() and " · " in c) == 13
     sel = [s for s in at.selectbox if s.label.startswith("변환 결과 보기")][0]
     sel.select(sel.options[9]).run()               # 10번 문서(예산): 표가 있는 마크다운
     assert not at.exception
     assert any("2027년도 행정안전부 예산" in m.value for m in at.markdown)
+
+
+def test_first_screen_guides_and_tab_order():
+    at = app(Fake(draft("x")))
+    assert [t.label for t in at.tabs] == ["질의", "검토 대기 (0)", "문서"]
+    assert any("예시 질문을 눌러 시작하세요" in i.value for i in at.info)
+    assert any("④ 사람 검토" in m.value for m in at.markdown)

@@ -6,3 +6,6 @@ backgroundColor = "#FFFFFF"
 secondaryBackgroundColor = "#EEF1F8"
 textColor = "#1B1F2A"
 font = "sans serif"
+
+[client]
+toolbarMode = "viewer"   # 오른쪽 위 Deploy 버튼 숨김

@@ -40,8 +40,16 @@ def warm_up() -> bool:
     return True
 
 
+def _load_short_titles() -> dict:
+    p = Path("data/docs/short_titles.json")
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+
+
 def short_title(source_file: str, limit: int = 20) -> str:
-    """파일명에서 번호·날짜·기관 꼬리표를 떼어 짧은 제목을 만든다. 예: '01_251104 공공부문 인공지능 윤리원칙 마련 추진(행안부).hwpx' → '공공부문 인공지능 윤리원칙 마…'"""
+    """손으로 정한 짧은 제목(data/docs/short_titles.json)을 쓰고, 표에 없으면 파일명에서 꼬리표를 떼어 자동으로 만든다."""
+    manual = _load_short_titles().get(Path(source_file).name[:2])
+    if manual:
+        return manual
     t = re.sub(r"^\d+_\d+\s*", "", Path(source_file).stem)
     t = re.sub(r"\([^)]*\)$", "", t).strip()
     t = re.sub(r"^행안부 보도자료\s*", "", t)
@@ -68,25 +76,37 @@ def issue_map(issues: list[dict]) -> dict[int, list[str]]:
     return m
 
 
+CITE = re.compile(r"\s*\[근거(\d+)\]")
+
+
+def with_tags(sent: str) -> tuple[str, str]:
+    """문장 속 [근거n]을 떼어 문장 끝에 작은 회색 태그로 붙일 글을 만든다. (태그 없는 문장, 태그 마크다운)"""
+    nums = CITE.findall(sent)
+    return CITE.sub("", sent).strip(), " ".join(f":gray-background[:small[근거{n}]]" for n in nums)
+
+
 def show_draft(draft: dict, issues: list[dict], evidence: list[dict]) -> None:
-    """문장마다 검증 색을 붙이고, 문장이 인용한 근거를 펼쳐 볼 수 있게 한다. evidence: [{n, source, section, score, text}]"""
+    """답변서를 테두리 카드 안에 공문서 양식으로 보여 준다: 질의 요지 / 답변 / 확인 필요 사항.
+    문장마다 검증 색(초록=통과, 빨강=문제)과 [근거n] 태그를 붙이고, 인용한 근거는 펼쳐 볼 수 있다. evidence: [{n, source, section, score, text}]"""
     bad = issue_map(issues)
-    st.markdown(f"**질의 요지**: {draft.get('summary') or '-'}")
-    for k, sent in enumerate(draft.get("sentences", [])):
-        if k in bad:
-            st.markdown(f":red[✖ {sent}]")
-            st.caption("검증 문제: " + " / ".join(bad[k]))
-        else:
-            st.markdown(f":green[✔ {sent}]")
-        for n in citations(sent):
-            ev = next((e for e in evidence if e["n"] == n), None)
-            if ev:
-                with st.expander(f"[근거{n}] {ev['source']} · {ev['section']} (유사도 {ev['score']})"):
-                    st.text(ev["text"])
-    if draft.get("needs_check"):
-        st.markdown("**확인 필요 사항**")
-        for t in draft["needs_check"]:
-            st.markdown(f"- {t}")
+    with st.container(border=True):
+        st.markdown("##### 답변서 초안")
+        st.markdown(f"**1. 질의 요지**  \n{draft.get('summary') or '-'}")
+        st.markdown("**2. 답변**")
+        for k, sent in enumerate(draft.get("sentences", [])):
+            text, tags = with_tags(sent)
+            st.markdown((f":red[✖ {text}]" if k in bad else f":green[✔ {text}]") + " " + tags)
+            if k in bad:
+                st.caption("검증 문제: " + " / ".join(bad[k]))
+            for n in citations(sent):
+                ev = next((e for e in evidence if e["n"] == n), None)
+                if ev:
+                    with st.expander(f"[근거{n}] {ev['source']} · {ev['section']} (유사도 {ev['score']})"):
+                        st.text(ev["text"])
+        if draft.get("needs_check"):
+            st.markdown("**3. 확인 필요 사항**")
+            for t in draft["needs_check"]:
+                st.markdown(f"- {t}")
 
 
 def run_with_status(graph, question: str, tid: str) -> dict:
@@ -138,16 +158,19 @@ with st.sidebar:
         for did, (ag, dt, f) in sorted(seen.items()):
             st.caption(f"{did} · {short_title(f)} · {dt}")
     st.subheader("측정값 (eval/outputs)")
-    st.markdown("- 검색 Recall@5: **0.933** (단일 1.000 / 복합 0.833)\n"
-                "- 답변 품질 V1→V2: **3.98 → 4.75** (5점 만점, AI 채점)\n"
-                "- 검증기 판정: **20/20** (쉬운 표본 20쌍)\n"
-                "- 사람 채점과 ±1점 이내: **19/20칸** (5문항 점검)")
+    st.markdown("- 검색 Recall@5: 단일 **1.000** / 복합 **0.833**")
+    st.markdown("- 검증기 판정: **20/20** (쉬운 표본 20쌍)")
+    st.caption("답변 품질·사람 채점 일치는 화면 위 카드 참고")
     st.caption("표본이 작아 통계적 결론은 아닙니다. 자세한 내용은 README 참고.")
 
 st.title("공문서 답변서 초안 에이전트")
+m1, m2, m3 = st.columns(3)    # README 측정값 그대로 (eval/outputs)
+m1.metric("답변 품질 (V1→V2, 5점 만점 AI 채점)", "3.98 → 4.75")
+m2.metric("검색 Recall@5", "0.933")
+m3.metric("사람-AI 채점 일치 (5문항·20칸)", "19/20칸", "±1점 이내", delta_color="off")
 st.session_state.setdefault("pending", {})   # {thread_id: 검토 요청 내용}
 st.session_state.setdefault("done", [])      # 처리 끝난 검토 [(질의, 상태)]
-tab_doc, tab_q, tab_review = st.tabs(["문서", "질의", f"검토 대기 ({len(st.session_state['pending'])})"])
+tab_q, tab_review, tab_doc = st.tabs(["질의", f"검토 대기 ({len(st.session_state['pending'])})", "문서"])
 
 with tab_doc:
     if not CHUNKS.exists():
@@ -157,7 +180,7 @@ with tab_doc:
         by_file = Counter(c["source_file"] for c in chunks)
         st.write(f"문서 {len(by_file)}개, 청크 {len(chunks)}개")
         st.dataframe([{"파일": f, "청크 수": n} for f, n in sorted(by_file.items())], use_container_width=True, hide_index=True)
-        titles = {f: f"{f[:2]} · {short_title(f, 30)}" for f in by_file}
+        titles = {f: f"{f[:2]} · {short_title(f)}" for f in by_file}
         doc_pick = st.selectbox("변환 결과 보기 (마크다운)", sorted(by_file), format_func=lambda f: titles.get(f, f))
         md_path = PROCESSED / f"{doc_pick[:2]}.md"
         if md_path.exists():
@@ -196,6 +219,14 @@ with tab_q:
         show_draft(out["draft"], out.get("issues", []), evidence_of(out))
         with st.expander("답변서 전문"):
             st.text(out["result"]["text"])
+    elif not last:
+        st.info("예시 질문을 눌러 시작하세요.")
+        steps = [("① 검색", "질의와 가까운 문서 조각을 찾음"), ("② 초안", "근거 번호를 달아 개조식으로 작성"),
+                 ("③ 검증", "숫자·날짜 대조 후 의미 판정"), ("④ 사람 검토", "근거 부족 시 담당자가 승인·반려")]
+        for col, (head, desc) in zip(st.columns(4), steps):
+            with col.container(border=True):
+                st.markdown(f"**{head}**")
+                st.caption(desc)
     elif last and last["kind"] == "interrupt":
         p = last["payload"]
         summary_card(f"{p['reason']} — '검토 대기' 탭에서 승인 또는 반려해 주세요", last["calls"], last["elapsed"], review=True)
