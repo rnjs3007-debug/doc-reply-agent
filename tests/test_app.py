@@ -33,6 +33,27 @@ def app(llm) -> AppTest:
     return at.run()
 
 
+def press(at, label):
+    [b for b in at.button if b.label == label][0].click().run()
+
+
+def test_example_button_fills_question_box():
+    at = app(Fake(draft("x")))
+    ex = [b for b in at.button if "자동 통과 예시" in b.label][0]
+    ex.click().run()
+    assert at.text_input(key="question").value == "AI 챔피언은 2030년까지 몇 명으로 늘리나?"
+    assert len([b for b in at.button if "예시)" in b.label]) == 3
+
+
+def test_summary_card_and_sidebar():
+    at = app(Fake(draft("예산은 86조 2,971억 원으로 확정됨 [근거1]"), JUDGE_OK))
+    at.text_input(key="question").set_value("예산은?")
+    press(at, "초안 만들기")
+    assert any("자동 통과" in m.value for m in at.markdown)
+    assert [m.label for m in at.metric] == ["LLM 호출", "걸린 시간"] and at.metric[0].value == "2회"
+    assert any("0.933" in m.value for m in at.sidebar.markdown)
+
+
 def test_app_loads_without_error():
     at = app(Fake(draft("x")))
     assert not at.exception
@@ -42,16 +63,16 @@ def test_app_loads_without_error():
 def test_query_to_draft_shows_green_sentence_and_status():
     at = app(Fake(draft("예산은 86조 2,971억 원으로 확정됨 [근거1]"), JUDGE_OK))
     at.text_input(key="question").set_value("예산은?")
-    at.button[0].click().run()
+    press(at, "초안 만들기")
     assert not at.exception
     assert any("✔ 예산은 86조 2,971억 원" in m.value for m in at.markdown)
-    assert any("자동 검증 통과" in s.value for s in at.success)
+    assert any("자동 검증 통과" in m.value for m in at.markdown)
 
 
 def test_failed_verification_goes_to_review_and_approve_resumes():
     at = app(Fake(draft("예산은 90조 원임 [근거1]")))        # 숫자가 근거와 달라 재작성 후에도 실패 → 사람 검토
     at.text_input(key="question").set_value("예산은?")
-    at.button[0].click().run()
+    press(at, "초안 만들기")
     assert not at.exception and len(at.session_state["pending"]) == 1
     assert "검토 대기 (1)" in at.tabs[2].label
     approve = [b for b in at.button if b.label == "승인"][0]

@@ -1,0 +1,8 @@
+# 시연용 색 테마: 남색 계열 primary, 흰 배경 (외부 글꼴·CDN 없이 시스템 글꼴만 사용)
+[theme]
+base = "light"
+primaryColor = "#1F3A93"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#EEF1F8"
+textColor = "#1B1F2A"
+font = "sans serif"

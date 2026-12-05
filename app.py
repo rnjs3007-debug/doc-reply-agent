@@ -7,17 +7,39 @@
 테스트에서는 st.session_state["graph"]에 가짜 그래프를 미리 넣어 API 호출 없이 화면 흐름만 확인한다.
 """
 import json
+import time
 import uuid
 from collections import Counter
 from pathlib import Path
 
 import streamlit as st
 
-from src.graph import ask, build_graph, resume
+from src.graph import build_graph, resume
 from src.verify import citations
 
 CHUNKS = Path("data/processed/chunks.jsonl")
 st.set_page_config(page_title="공문서 답변서 초안 에이전트", layout="wide")
+
+# 시연용 예시 질문 (버튼을 누르면 입력칸에 채워짐). 라벨의 기대 결과는 실제로 돌려 본 뒤 확인한 것만 적는다.
+EXAMPLES = [
+    ("AI 챔피언은 2030년까지 몇 명으로 늘리나?", "자동 통과 예시"),
+    ("공공부문 AI 윤리 초안과 최종안의 점검 항목 수는?", "복합 질문 예시"),
+    ("2027년 국방부 예산은 얼마인가?", "범위 밖 → 검토 예시"),
+]
+STEP_LABEL = {"retrieve": "근거 검색", "draft": "초안 작성", "verify": "검증", "human_review": "사람 검토 요청"}
+
+
+@st.cache_resource(show_spinner="검색 모델과 색인을 불러오는 중...")
+def warm_up() -> bool:
+    """bge-m3 모델과 Chroma 컬렉션을 화면 시작 때 한 번만 불러온다 (첫 질의가 느려 보이지 않게). 로컬 파일만 쓴다."""
+    from src.retrieve import COLLECTION, _collection, _embedder
+    _embedder()
+    _collection(COLLECTION)
+    return True
+
+
+def fill_example(text: str) -> None:
+    st.session_state["question"] = text      # on_click은 위젯이 그려지기 전에 실행되므로 입력칸 값을 바꿀 수 있다
 
 
 def get_graph():
@@ -57,10 +79,60 @@ def show_draft(draft: dict, issues: list[dict], evidence: list[dict]) -> None:
             st.markdown(f"- {t}")
 
 
+def run_with_status(graph, question: str, tid: str) -> dict:
+    """ask()와 같은 일을 하되 노드가 끝날 때마다 단계를 화면에 보여 준다. 그래프·로직은 그대로, 보이는 부분만 추가."""
+    cfg = {"configurable": {"thread_id": tid}}
+    t0 = time.perf_counter()
+    with st.status("근거 검색 중...", expanded=True) as status:
+        for upd in graph.stream({"question": question}, cfg, stream_mode="updates"):
+            for node, val in upd.items():
+                if node in STEP_LABEL:
+                    extra = f" ({len(val['hits'])}개)" if node == "retrieve" and val and val.get("hits") else ""
+                    st.write(f"✔ {STEP_LABEL[node]} 완료{extra}")
+        status.update(label="완료", state="complete", expanded=False)
+    elapsed = time.perf_counter() - t0
+    state = graph.get_state(cfg)
+    if state.next:                                   # 사람 검토에서 멈춘 경우
+        return {"interrupt": state.tasks[0].interrupts[0].value, "llm_calls": state.values.get("llm_calls", 0), "elapsed": elapsed}
+    return {**state.values, "elapsed": elapsed}
+
+
+def summary_card(status_text: str, calls: int, elapsed: float, review: bool) -> None:
+    """결과 위 요약 카드: 상태 배지(자동 통과=초록 / 검토 필요=주황), LLM 호출 수, 걸린 시간."""
+    with st.container(border=True):
+        c1, c2, c3 = st.columns([2, 1, 1])
+        c1.markdown((":orange-background[**검토 필요**]" if review else ":green-background[**자동 통과**]") + f"  {status_text}")
+        c2.metric("LLM 호출", f"{calls}회")
+        c3.metric("걸린 시간", f"{elapsed:.1f}초")
+
+
 def evidence_of(out: dict) -> list[dict]:
     return [{"n": n, "source": h["source_file"], "section": h["section"], "score": round(h["score"], 3), "text": h["text"]}
             for n, h in enumerate(out.get("hits", []), 1)]
 
+
+if "graph" not in st.session_state:             # 테스트처럼 그래프를 미리 넣은 경우는 모델을 따로 불러오지 않는다
+    warm_up()
+
+with st.sidebar:
+    st.header("공문서 답변서 초안 에이전트")
+    st.write("공문서를 근거로 답변서 초안을 쓰고, 문장마다 근거를 검증하며, 근거가 부족하면 사람에게 승인받는 에이전트입니다.")
+    st.info("처리 흐름: 검색 → 초안 → 검증 → 사람 검토")
+    st.subheader("문서 13개")
+    if CHUNKS.exists():
+        seen = {}
+        for l in CHUNKS.read_text(encoding="utf-8").splitlines():
+            if l.strip():
+                c = json.loads(l)
+                seen.setdefault(c["doc_id"], (c.get("agency", ""), c.get("date", ""), c["source_file"]))
+        for did, (ag, dt, f) in sorted(seen.items()):
+            st.caption(f"{did} · {ag} · {dt}")
+    st.subheader("측정값 (eval/outputs)")
+    st.markdown("- 검색 Recall@5: **0.933** (단일 1.000 / 복합 0.833)\n"
+                "- 답변 품질 V1→V2: **3.98 → 4.75** (5점 만점, AI 채점)\n"
+                "- 검증기 판정: **20/20** (쉬운 표본 20쌍)\n"
+                "- 사람 채점과 ±1점 이내: **19/20칸** (5문항 점검)")
+    st.caption("표본이 작아 통계적 결론은 아닙니다. 자세한 내용은 README 참고.")
 
 st.title("공문서 답변서 초안 에이전트")
 st.session_state.setdefault("pending", {})   # {thread_id: 검토 요청 내용}
@@ -82,21 +154,24 @@ with tab_doc:
 
 with tab_q:
     st.checkbox("조사 에이전트 사용 (하위 질문 분해·보충 검색, LLM 호출이 약 2배)", key="use_research")
+    cols = st.columns(len(EXAMPLES))
+    for col, (text, tag) in zip(cols, EXAMPLES):
+        col.button(f"{text}\n({tag})", key=f"ex-{tag}", on_click=fill_example, args=(text,), use_container_width=True)
     q = st.text_input("질의", placeholder="예: 2027년도 행정안전부 예산은 얼마로 확정됐나요?", key="question")
     if st.button("초안 만들기", type="primary") and q.strip():
         tid = f"q-{uuid.uuid4().hex[:8]}"
-        with st.spinner("근거를 찾고 초안을 만드는 중..."):
-            out = ask(get_graph(), q.strip(), tid)
+        out = run_with_status(get_graph(), q.strip(), tid)
         if "interrupt" in out:
             st.session_state["pending"][tid] = out["interrupt"]
-            st.session_state["last"] = {"kind": "interrupt", "tid": tid, "payload": out["interrupt"]}
+            st.session_state["last"] = {"kind": "interrupt", "tid": tid, "payload": out["interrupt"],
+                                        "calls": out["llm_calls"], "elapsed": out["elapsed"]}
         else:
-            st.session_state["last"] = {"kind": "done", "out": out}
+            st.session_state["last"] = {"kind": "done", "out": out, "elapsed": out["elapsed"]}
         st.rerun()
     last = st.session_state.get("last")
     if last and last["kind"] == "done":
         out = last["out"]
-        st.success(f"{out['result']['status']} · LLM 호출 {out['llm_calls']}회")
+        summary_card(out["result"]["status"], out["llm_calls"], last["elapsed"], review=False)
         if out.get("guard", {}).get("removed"):
             st.warning(f"문서 속 지시문 {len(out['guard']['removed'])}개를 근거에서 제외했습니다.")
         show_draft(out["draft"], out.get("issues", []), evidence_of(out))
@@ -104,7 +179,7 @@ with tab_q:
             st.text(out["result"]["text"])
     elif last and last["kind"] == "interrupt":
         p = last["payload"]
-        st.info(f"검토가 필요합니다 ({p['reason']}). '검토 대기' 탭에서 승인 또는 반려해 주세요.")
+        summary_card(f"{p['reason']} — '검토 대기' 탭에서 승인 또는 반려해 주세요", last["calls"], last["elapsed"], review=True)
 
 with tab_review:
     if not st.session_state["pending"]:
