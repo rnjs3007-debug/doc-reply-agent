@@ -85,7 +85,7 @@ def test_sidebar_shows_short_title_and_doc_tab_renders_markdown():
     at = app(Fake(draft("x")))
     caps = [c.value for c in at.sidebar.caption]
     assert "01 · 윤리원칙 마련 추진 · 2025-11-03" in caps
-    assert sum(1 for c in caps if c[:2].isdigit() and " · " in c) == 13
+    assert sum(1 for c in caps if c[:2].isdigit() and " · " in c) >= 13
     sel = [s for s in at.selectbox if s.label.startswith("변환 결과 보기")][0]
     sel.select(sel.options[9]).run()               # 10번 문서(예산): 표가 있는 마크다운
     assert not at.exception

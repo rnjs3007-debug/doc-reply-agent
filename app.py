@@ -148,13 +148,13 @@ with st.sidebar:
     st.header("공문서 답변서 초안 에이전트")
     st.write("공문서를 근거로 답변서 초안을 쓰고, 문장마다 근거를 검증하며, 근거가 부족하면 사람에게 승인받는 에이전트입니다.")
     st.info("처리 흐름: 검색 → 초안 → 검증 → 사람 검토")
-    st.subheader("문서 13개")
     if CHUNKS.exists():
         seen = {}
         for l in CHUNKS.read_text(encoding="utf-8").splitlines():
             if l.strip():
                 c = json.loads(l)
                 seen.setdefault(c["doc_id"], (c.get("agency", ""), c.get("date", ""), c["source_file"]))
+        st.subheader(f"문서 {len(seen)}개")
         for did, (ag, dt, f) in sorted(seen.items()):
             st.caption(f"{did} · {short_title(f)} · {dt}")
     st.subheader("측정값 (eval/outputs)")
@@ -165,8 +165,8 @@ with st.sidebar:
 
 st.title("공문서 답변서 초안 에이전트")
 m1, m2, m3 = st.columns(3)    # README 측정값 그대로 (eval/outputs)
-m1.metric("답변 품질 (V1→V2, 5점 만점 AI 채점)", "3.98 → 4.75")
-m2.metric("검색 Recall@5", "0.933")
+m1.metric("답변 품질 (V1→V2, 5점 만점 AI 채점, 13개 문서 기준)", "3.98 → 4.75")
+m2.metric("검색 Recall@5 (13개 문서·질문 20개 기준)", "0.933")
 m3.metric("사람-AI 채점 일치 (5문항·20칸)", "19/20칸", "±1점 이내", delta_color="off")
 st.session_state.setdefault("pending", {})   # {thread_id: 검토 요청 내용}
 st.session_state.setdefault("done", [])      # 처리 끝난 검토 [(질의, 상태)]
