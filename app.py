@@ -158,16 +158,16 @@ with st.sidebar:
         for did, (ag, dt, f) in sorted(seen.items()):
             st.caption(f"{did} · {short_title(f)} · {dt}")
     st.subheader("측정값 (eval/outputs)")
-    st.markdown("- 검색 Recall@5: 단일 **1.000** / 복합 **0.833**")
+    st.markdown("- 검색 Recall@5 (31개 문서·40문항): 단일 **0.917** / 복합 **0.854**")
     st.markdown("- 검증기 판정: **20/20** (쉬운 표본 20쌍)")
     st.caption("답변 품질·사람 채점 일치는 화면 위 카드 참고")
     st.caption("표본이 작아 통계적 결론은 아닙니다. 자세한 내용은 README 참고.")
 
 st.title("공문서 답변서 초안 에이전트")
 m1, m2, m3 = st.columns(3)    # README 측정값 그대로 (eval/outputs)
-m1.metric("답변 품질 (V1→V2, 5점 만점 AI 채점, 13개 문서 기준)", "3.98 → 4.75")
-m2.metric("검색 Recall@5 (13개 문서·질문 20개 기준)", "0.933")
-m3.metric("사람-AI 채점 일치 (5문항·20칸)", "19/20칸", "±1점 이내", delta_color="off")
+m1.metric("답변 품질 (V2, 5점 만점 AI 채점, 31개 문서·40문항)", "4.48", "13개 문서·20문항 4.75 대비 -0.27", delta_color="off")
+m2.metric("검색 Recall@5 (31개 문서·40문항)", "0.892", "13개 문서·20문항 0.933 대비 -0.041", delta_color="off")
+m3.metric("사람-AI 채점 일치 (1차 5문항·20칸)", "19/20칸", "±1점 이내", delta_color="off")
 st.session_state.setdefault("pending", {})   # {thread_id: 검토 요청 내용}
 st.session_state.setdefault("done", [])      # 처리 끝난 검토 [(질의, 상태)]
 tab_q, tab_review, tab_doc = st.tabs(["질의", f"검토 대기 ({len(st.session_state['pending'])})", "문서"])

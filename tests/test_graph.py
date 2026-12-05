@@ -141,3 +141,17 @@ def test_graph_runs_with_structured_model():
     llm = Both()
     out = ask(build_graph(llm=llm, search=lambda q, k=5: hits, prompt="v2"), "예산은?", "t1")
     assert out["result"]["status"] == "자동 검증 통과" and llm.n == 2
+
+
+def test_struct_fails_counter_increments_on_unreadable_output():
+    """형식 오류 건수(평가에서 센다): 못 읽으면 STRUCT_FAILS가 1 늘고 ValueError는 그대로 올라간다."""
+    import src.graph as G
+    from src.schemas import DraftOut
+
+    class Bad:
+        def invoke(self, p):
+            return "JSON 아님"
+    before = G.STRUCT_FAILS
+    with pytest.raises(ValueError):
+        G.invoke_structured(Bad(), DraftOut, "x")
+    assert G.STRUCT_FAILS == before + 1

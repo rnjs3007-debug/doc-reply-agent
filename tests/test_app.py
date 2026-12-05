@@ -51,7 +51,7 @@ def test_summary_card_and_sidebar():
     press(at, "초안 만들기")
     assert any("자동 통과" in m.value for m in at.markdown)
     assert [m.label for m in at.metric][-2:] == ["LLM 호출", "걸린 시간"] and at.metric[-2].value == "2회"
-    assert [m.value for m in at.metric][:3] == ["3.98 → 4.75", "0.933", "19/20칸"]
+    assert [m.value for m in at.metric][:3] == ["4.48", "0.892", "19/20칸"]
 
 
 def test_app_loads_without_error():
