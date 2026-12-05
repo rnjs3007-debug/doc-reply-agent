@@ -10,6 +10,15 @@ from dotenv import load_dotenv, find_dotenv
 
 load_dotenv(find_dotenv(usecwd=True))  # 프로젝트 루트의 .env를 찾음 (수업 실습 노트북과 같은 방식)
 
+def setup_tracing() -> bool:
+    """LangSmith 추적: LANGSMITH_API_KEY가 .env에 있을 때만 켠다. 키가 없으면 끄고 건너뛴다(실행은 그대로 계속)."""
+    on = bool(os.getenv("LANGSMITH_API_KEY", "").strip())
+    os.environ["LANGSMITH_TRACING"] = "true" if on else "false"
+    return on
+
+
+TRACING = setup_tracing()
+
 # role → 모델 이름이 들어 있는 .env 변수. 채점관(judge)은 에이전트보다 강한 모델을 쓴다.
 ROLE_ENV = {"agent": "AGENT_MODEL", "judge": "JUDGE_MODEL"}
 

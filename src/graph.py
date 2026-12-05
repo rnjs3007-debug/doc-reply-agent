@@ -13,6 +13,7 @@ from langgraph.types import Command, interrupt
 
 from . import prompts
 from .guard import mask_pii, sanitize_evidence
+from .schemas import DraftOut, VerdictList
 from .style import STYLE_SPEC
 from .verify import check_answer, evidence_insufficient
 
@@ -41,6 +42,23 @@ def parse_json(text: str) -> dict:
     if not m:
         raise ValueError("JSON을 찾지 못함")
     return json.loads(m.group())
+
+
+def invoke_structured(llm, schema, prompt: str):
+    """LLM 답을 Pydantic 객체로 받는다. 실제 모델(ChatAnthropic)은 with_structured_output으로 형식을 강제하고,
+    그 기능이 없는 가짜 모델(테스트)·다른 제공자는 예전처럼 JSON을 잘라 읽어 같은 검증을 거친다. 못 읽으면 ValueError."""
+    if hasattr(llm, "with_structured_output"):
+        try:
+            out = llm.with_structured_output(schema).invoke(prompt)
+        except Exception as e:                         # 형식 오류·API 오류 모두 '못 읽음'으로 처리해 호출 쪽 기존 처리(빈 답/판정 없음)를 탄다
+            raise ValueError(f"구조화 출력 실패: {e}") from e
+        if out is None:
+            raise ValueError("구조화 출력이 비어 있음")
+        return out
+    try:
+        return schema.model_validate(parse_json(_text(llm.invoke(prompt))))
+    except Exception as e:
+        raise ValueError(f"JSON 검증 실패: {e}") from e
 
 
 def _text(msg) -> str:
@@ -100,11 +118,8 @@ def build_graph(llm=None, search=None, checkpointer=None, prompt: str = "v1", re
                                          evidence=_evidence_block(s["evidence"], s["hits"]))
         calls = s["llm_calls"] + 1
         try:
-            d = parse_json(_text(llm.invoke(prompt)))
-            d.setdefault("sufficient", True)
-            d["sentences"] = [str(x) for x in d.get("sentences", [])]
-            d["needs_check"] = [str(x) for x in d.get("needs_check", [])]
-        except (ValueError, json.JSONDecodeError):
+            d = invoke_structured(llm, DraftOut, prompt).model_dump()
+        except ValueError:
             d = {"summary": "", "sufficient": True, "sentences": [], "needs_check": []}   # 빈 답 → verify가 empty로 잡는다
         return {"draft": d, "llm_calls": calls, "rewrites": s["rewrites"] + (1 if s.get("issues") else 0)}
 
@@ -120,9 +135,8 @@ def build_graph(llm=None, search=None, checkpointer=None, prompt: str = "v1", re
                                              evidence=_evidence_block(s["evidence"], s["hits"]))
             calls += 1
             try:
-                res = parse_json(_text(llm.invoke(prompt)))["results"]
-                judged = {int(r["i"]): r for r in res}
-            except (ValueError, KeyError, TypeError, json.JSONDecodeError):
+                judged = {r["i"]: r for r in invoke_structured(llm, VerdictList, prompt).model_dump()["results"]}
+            except ValueError:
                 judged = {}
             for k in range(len(d["sentences"])):
                 r = judged.get(k)

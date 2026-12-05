@@ -157,3 +157,12 @@
 | (a) 조사 에이전트 | **기본 꺼짐 유지** (`build_graph(research=False)`, 화면 체크박스·`--research`로만 켬) | 복합 Recall 0.917·Judge 4.78·에이전트 호출 91회 vs 단순 검색 k=8 0.958·4.68·43회. 이점이 확인되지 않고 호출은 약 2.1배 (`research_three_way.md`) |
 | (b) 복합 질의 검색 | **기본은 근거 5개 유지.** 근거 8개는 Recall은 높았지만(복합 0.833 → 0.958) Judge 점수 이득이 확인되지 않아(전체 4.75 → 4.68, 변동 범위 안) **분석 결과로만 기록**하고 운영 설정은 바꾸지 않음 | `retrieval_experiments.xlsx`(k=8 참고 행), `research_three_way.md`. 근거가 늘면 프롬프트가 길어지는 영향은 미확인 |
 | (c) 산술 질의(Q12 "얼마나 늘었는가") | **이번 범위 밖.** README 한계에 유지 | 검증기가 '원문에 그대로 있는 숫자'만 인정하는 설계. 지원하려면 파생 숫자(차이·합계) 허용 + 계산식 검증이 필요 (4단계 한계 참고) |
+
+## LangChain 도입 (2026-12-05)
+| 무엇을 | 왜 | 다른 선택지 |
+|---|---|---|
+| 초안·LLM 의미 판정의 출력을 `with_structured_output(Pydantic)`으로 받음 (`src/schemas.py`, `graph.invoke_structured`) | 모델이 앞뒤에 말을 붙이면 직접 JSON을 잘라 읽던 방식이 깨졌다. 형식을 모델 호출 단계에서 강제하고, 틀리면 바로 오류 → 기존 처리(빈 답 → 사람 검토, 판정 없음 → 통과 안 시킴)로 이어짐 | 기존 `parse_json` 유지(그대로 두면 형식 오류가 조용히 빈 답으로 보임). 구조화 출력을 지원하지 않는 가짜 모델·다른 제공자용으로 JSON 파싱 경로는 남겨 같은 Pydantic 검증을 거침 |
+| 검색을 `HuggingFaceEmbeddings(bge-m3)` + `langchain_chroma.Chroma`로 바꿈 | 임베딩 모델 객체 하나로 색인·검색이 같게 유지되고, LangChain 생태계와 연결. **13개 문서 기준 Recall@5 0.933(단일 1.000/복합 0.833)이 그대로이고, 질문 20개 모두 검색 결과(순서 포함)가 이전과 같음을 확인** | 직접 구현 유지. `as_retriever`는 점수를 돌려주지 않아 근거 부족 문턱(점수)에 쓸 수 없어, 벡터 저장소의 `similarity_search_with_score`를 사용 |
+| LangSmith 추적은 `LANGSMITH_API_KEY`가 있을 때만 켬 (`llm.setup_tracing`) | 키가 없는 환경(공유·시연)에서도 오류 없이 계속 실행 | 항상 켜기(키 없으면 경고·실패 가능) |
+| `verify.py`(숫자·근거 대조)·`guard.py`는 순수 파이썬 그대로 | 검증 규칙은 LangChain 기능에 기대지 않고 단위 테스트로 증명한다는 원칙(CLAUDE.md 3번) | — |
+

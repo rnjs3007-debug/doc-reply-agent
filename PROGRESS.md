@@ -74,3 +74,19 @@
 - 막힌 단계 없음. 발견: `src.ingest`가 사람 확인이 든 `parsing_check.xlsx`를 덮어쓸 수 있어, 파일이 있으면 `parsing_check.new.xlsx`로 저장하게 고침.
 - 이후 README에 venv 생성 줄·`&&` 분리를 추가함(텍스트 변경만, 재설치 검증은 다시 하지 않음 → 미확인).
 - LLM 호출 +2 (누계 약 324/500).
+
+
+---
+## 확장 작업 (2026-12-05~) — 단계별 기록
+
+### 0. 화면 다듬기
+- 직전 요청(손제목·탭 순서·metric 카드·답변서 카드·첫 화면 안내·Deploy 숨김)은 이미 완료·push됨(`9c16876`). 추가 작업 없음.
+
+### 1. LangChain 도입
+- 예상 LLM 호출: 코드 확인용 실제 호출 2회(질의 1건: 초안 + 의미 판정). 나머지는 가짜 모델 테스트.
+- 결과(LLM 실제 호출 2회 사용: 질의 1건 초안+판정, `with_structured_output` 실사용 확인 → "자동 검증 통과", 형식 오류 없음):
+  - 초안·의미 판정 출력: `src/schemas.py`(DraftOut, VerdictList) + `graph.invoke_structured`. 형식 오류는 ValueError → 기존 처리(빈 답/판정 없음)로 이어짐.
+  - 검색: HuggingFaceEmbeddings(bge-m3) + langchain_chroma. **회귀: 13개 문서 Recall@5 0.933 (단일 1.000 / 복합 0.833) 동일, 질문 20개 검색 결과(순서 포함) 모두 이전과 동일.** 원인 분석 불필요.
+  - LangSmith: `LANGSMITH_API_KEY`가 .env에 있어 추적 켜짐(위 실제 호출 1건은 추적 대상). 없으면 `setup_tracing`이 끄고 계속 실행(테스트로 확인).
+  - verify.py·guard.py 변경 없음. 의존성: langchain-chroma 1.2.0, langchain-huggingface 1.3.0 추가(기존 패키지 버전 변동 없음).
+  - 테스트 152개 통과. V2 재실행 비교(형식 오류 건수·Judge 평균·사람 검토 건수)는 B단계에서 한꺼번에 함(미실행).

@@ -87,3 +87,57 @@ def test_unparsable_draft_is_not_passed():
     llm = FakeLLM("이건 JSON이 아님", "역시 아님")
     _, out = run(llm)
     assert "interrupt" in out
+
+
+# --- LangChain 구조화 출력 (with_structured_output) 경로 ---
+import pytest
+from src.graph import invoke_structured
+from src.schemas import DraftOut, VerdictList
+
+
+class StructuredFake:
+    """with_structured_output을 지원하는 가짜 모델: 스키마 객체를 그대로 돌려준다."""
+    def __init__(self, result=None, error=None): self.result, self.error = result, error
+    def with_structured_output(self, schema):
+        outer = self
+        class _Runner:
+            def invoke(self, prompt):
+                if outer.error: raise outer.error
+                return outer.result
+        return _Runner()
+
+
+def test_invoke_structured_uses_with_structured_output():
+    out = invoke_structured(StructuredFake(DraftOut(summary="s", sentences=["a [근거1]"])), DraftOut, "p")
+    assert out.sentences == ["a [근거1]"] and out.sufficient is True
+
+
+def test_invoke_structured_errors_become_value_error():
+    with pytest.raises(ValueError):
+        invoke_structured(StructuredFake(error=RuntimeError("형식 오류")), DraftOut, "p")
+    with pytest.raises(ValueError):
+        invoke_structured(StructuredFake(None), DraftOut, "p")
+
+
+def test_invoke_structured_fallback_validates_json_text():
+    out = invoke_structured(FakeLLM('{"results": [{"i": 0, "supported": true}]}'), VerdictList, "p")
+    assert out.results[0].supported is True
+    with pytest.raises(ValueError):
+        invoke_structured(FakeLLM('{"results": [{"i": "x"}]}'), VerdictList, "p")      # 형식 위반은 통과시키지 않음
+
+
+def test_graph_runs_with_structured_model():
+    hits = [{"chunk_id": "10_0001", "source_file": "10.hwpx", "section": "예산", "page": None, "score": 0.8, "text": "예산은 86조 2,971억 원임."}]
+    class Both(StructuredFake):
+        def __init__(self): self.n = 0
+        def with_structured_output(self, schema):
+            outer = self
+            class R:
+                def invoke(self, prompt):
+                    outer.n += 1
+                    return DraftOut(summary="예산을 묻는 질의임", sentences=["예산은 86조 2,971억 원임 [근거1]"]) if schema is DraftOut \
+                        else VerdictList(results=[{"i": 0, "supported": True}])
+            return R()
+    llm = Both()
+    out = ask(build_graph(llm=llm, search=lambda q, k=5: hits, prompt="v2"), "예산은?", "t1")
+    assert out["result"]["status"] == "자동 검증 통과" and llm.n == 2
