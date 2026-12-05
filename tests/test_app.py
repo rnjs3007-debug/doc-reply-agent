@@ -79,3 +79,13 @@ def test_failed_verification_goes_to_review_and_approve_resumes():
     approve.click().run()
     assert not at.exception and len(at.session_state["pending"]) == 0
     assert at.session_state["done"][0][1].startswith("답변 없음")   # 검증 못 넘은 문장은 승인해도 본문에서 빠짐
+
+
+def test_sidebar_shows_short_title_and_doc_tab_renders_markdown():
+    at = app(Fake(draft("x")))
+    caps = [c.value for c in at.sidebar.caption]
+    assert any(c.startswith("01 · ") and "행정안전부" not in c and "2025-11-03" in c for c in caps)
+    sel = [s for s in at.selectbox if s.label.startswith("변환 결과 보기")][0]
+    sel.select(sel.options[9]).run()               # 10번 문서(예산): 표가 있는 마크다운
+    assert not at.exception
+    assert any("2027년도 행정안전부 예산" in m.value for m in at.markdown)

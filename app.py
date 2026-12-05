@@ -7,6 +7,7 @@
 테스트에서는 st.session_state["graph"]에 가짜 그래프를 미리 넣어 API 호출 없이 화면 흐름만 확인한다.
 """
 import json
+import re
 import time
 import uuid
 from collections import Counter
@@ -18,6 +19,7 @@ from src.graph import build_graph, resume
 from src.verify import citations
 
 CHUNKS = Path("data/processed/chunks.jsonl")
+PROCESSED = Path("data/processed")
 st.set_page_config(page_title="공문서 답변서 초안 에이전트", layout="wide")
 
 # 시연용 예시 질문 (버튼을 누르면 입력칸에 채워짐). 라벨의 기대 결과는 실제로 돌려 본 뒤 확인한 것만 적는다.
@@ -36,6 +38,14 @@ def warm_up() -> bool:
     _embedder()
     _collection(COLLECTION)
     return True
+
+
+def short_title(source_file: str, limit: int = 20) -> str:
+    """파일명에서 번호·날짜·기관 꼬리표를 떼어 짧은 제목을 만든다. 예: '01_251104 공공부문 인공지능 윤리원칙 마련 추진(행안부).hwpx' → '공공부문 인공지능 윤리원칙 마…'"""
+    t = re.sub(r"^\d+_\d+\s*", "", Path(source_file).stem)
+    t = re.sub(r"\([^)]*\)$", "", t).strip()
+    t = re.sub(r"^행안부 보도자료\s*", "", t)
+    return t if len(t) <= limit else t[:limit - 1] + "…"
 
 
 def fill_example(text: str) -> None:
@@ -126,7 +136,7 @@ with st.sidebar:
                 c = json.loads(l)
                 seen.setdefault(c["doc_id"], (c.get("agency", ""), c.get("date", ""), c["source_file"]))
         for did, (ag, dt, f) in sorted(seen.items()):
-            st.caption(f"{did} · {ag} · {dt}")
+            st.caption(f"{did} · {short_title(f)} · {dt}")
     st.subheader("측정값 (eval/outputs)")
     st.markdown("- 검색 Recall@5: **0.933** (단일 1.000 / 복합 0.833)\n"
                 "- 답변 품질 V1→V2: **3.98 → 4.75** (5점 만점, AI 채점)\n"
@@ -147,7 +157,16 @@ with tab_doc:
         by_file = Counter(c["source_file"] for c in chunks)
         st.write(f"문서 {len(by_file)}개, 청크 {len(chunks)}개")
         st.dataframe([{"파일": f, "청크 수": n} for f, n in sorted(by_file.items())], use_container_width=True, hide_index=True)
-        pick = st.selectbox("문서 내용 보기", sorted(by_file))
+        titles = {f: f"{f[:2]} · {short_title(f, 30)}" for f in by_file}
+        doc_pick = st.selectbox("변환 결과 보기 (마크다운)", sorted(by_file), format_func=lambda f: titles.get(f, f))
+        md_path = PROCESSED / f"{doc_pick[:2]}.md"
+        if md_path.exists():
+            # 표가 표로 보이도록 마크다운으로 렌더링. 셀 안 <br>은 HTML을 허용하지 않으므로 ' / '로 바꿔 보여 준다
+            st.markdown(md_path.read_text(encoding="utf-8").replace("<br>", " / "))
+        else:
+            st.warning(f"{md_path} 가 없습니다. `python -m src.ingest`를 실행하세요.")
+        st.divider()
+        pick = st.selectbox("청크 단위로 보기", sorted(by_file))
         for c in (c for c in chunks if c["source_file"] == pick):
             with st.expander(f"{c['chunk_id']} · {c['section'] or '-'}" + (f" · p.{c['page']}" if c.get("page") else "")):
                 st.text(c["text"])
