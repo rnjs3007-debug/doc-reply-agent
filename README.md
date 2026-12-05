@@ -105,4 +105,10 @@ python -m eval.run_judge --compare                           # eval/outputs/judg
 - 지시문 제거는 정해 둔 표현만 걸러냅니다. 화면의 검토 대기 목록은 메모리에만 저장되어 새로고침하면 사라집니다. 시연 GIF 없음.
 
 ## 문서
-`docs/DECISIONS.md`(설계 결정과 다른 선택지), `docs/PORTFOLIO.md`(반 페이지 요약), `PROGRESS.md`(진행 기록), `HUMAN_TODO.md`.
+`data/docs/SOURCES.md`(문서 13개의 출처 링크), `docs/DECISIONS.md`(설계 결정과 다른 선택지), `docs/PORTFOLIO.md`(반 페이지 요약), `PROGRESS.md`(진행 기록), `HUMAN_TODO.md`.
+
+### 문서 출처와 라이선스
+- `data/docs/`의 문서 13개는 **정책브리핑(korea.kr)에 공개된 각 기관의 보도자료**입니다. 문서별 원문 링크는 [data/docs/SOURCES.md](data/docs/SOURCES.md)에 있습니다.
+- 변환 결과를 공식 PDF와 대조한 파일(`eval/originals/`)은 **저장소에서 뺐습니다**(`.gitignore`). 대조 결과 요약은 `eval/outputs/parsing_check.xlsx`에 있고, 원본 PDF는 `SOURCES.md`의 링크에서 내려받을 수 있습니다.
+- 수업 실습 노트북은 구조 참고용으로만 사용했고, 강의 자료라 저장소에 포함하지 않았습니다.
+- MIT 라이선스는 코드에만 적용됩니다. data/docs/의 문서는 정책브리핑(korea.kr)에 공개된 각 기관의 보도자료이며 저작권은 해당 기관에 있습니다. ([LICENSE](LICENSE))

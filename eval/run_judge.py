@@ -3,7 +3,7 @@
   python -m eval.run_judge --version v1            # 예상 호출 수만 출력 (실행 안 함)
   python -m eval.run_judge --version v1 --yes      # 실제 실행 → eval/outputs/judge_v1.json
   python -m eval.run_judge --compare               # judge_v1.json + judge_v2.json → judge_v1_v2.xlsx
-구조는 reference/03 노트북과 같다: 같은 시험지 → 같은 Judge → 프롬프트만 바꿔 V1/V2 비교 → 문항별 하락 확인.
+구조는 수업 실습 노트북(03, 저장소 미포함)과 같다: 같은 시험지 → 같은 Judge → 프롬프트만 바꿔 V1/V2 비교 → 문항별 하락 확인.
 """
 import argparse
 import json

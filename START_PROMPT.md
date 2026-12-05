@@ -1,6 +1,6 @@
 # Claude Code 첫 프롬프트 (복사해서 붙여넣기)
 
-CLAUDE.md와 PLAN.md를 읽고, reference/ 폴더의 노트북들을 훑어서 구조와 스타일을 파악해 줘.
+CLAUDE.md와 PLAN.md를 읽고, (로컬 전용) reference/ 폴더의 수업 실습 노트북들을 훑어서 구조와 스타일을 파악해 줘.
 그다음 PLAN.md의 0단계(환경 준비)만 진행하고, 완료 기준을 실행한 결과를 보여 준 뒤 멈춰 줘.
 진행하면서 내가 설명할 수 있어야 할 설계 결정이 있으면 docs/DECISIONS.md에 기록해 줘.
 

@@ -38,8 +38,8 @@
    프롬프트에 명시하고, 이를 확인하는 테스트 문서를 둔다.
 5. API 키는 `.env`에만. `.env`, `chroma/`, `.venv/`는 `.gitignore`에 넣는다.
 6. LLM을 여러 번 부르는 평가를 실행하기 전에 예상 호출 수를 먼저 출력한다.
-7. `reference/`의 수업 노트북(평가·트레이싱·LLM-as-Judge·가드레일/HITL·오픈소스 LLM)을
-   구조와 스타일의 참고로 쓰되, OpenAI 코드는 Claude 코드로 바꾼다. reference 파일은 수정하지 않는다.
+7. 수업 실습 노트북(평가·트레이싱·LLM-as-Judge·가드레일/HITL·오픈소스 LLM)을 구조 참고용으로 사용한다
+   (강의 자료라 저장소에 포함하지 않음. 로컬 `reference/` 폴더에만 있고 .gitignore 대상). OpenAI 코드는 Claude 코드로 바꾼다. reference 파일은 수정하지 않는다.
 8. 없는 기능·수치를 README나 문서에 쓰지 않는다. 한계는 한계로 적는다 (예: 옛 HWP 바이너리 형식 미지원).
 
 ## 폴더 구조 (목표)
@@ -47,7 +47,7 @@
 doc-reply-agent/
 ├─ CLAUDE.md / PLAN.md / README.md
 ├─ .env.example
-├─ reference/            # 수업 노트북 (읽기 전용)
+├─ reference/            # 수업 실습 노트북 (로컬 전용·읽기 전용, 저장소에 포함하지 않음)
 ├─ data/docs/            # 공개 공문서 HWPX·PDF
 ├─ data/processed/       # 변환 결과 (*.md, chunks.jsonl)
 ├─ src/

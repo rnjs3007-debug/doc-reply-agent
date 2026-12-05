@@ -8,7 +8,7 @@ import sys
 
 from dotenv import load_dotenv, find_dotenv
 
-load_dotenv(find_dotenv(usecwd=True))  # 프로젝트 루트의 .env를 찾음 (reference 노트북과 같은 방식)
+load_dotenv(find_dotenv(usecwd=True))  # 프로젝트 루트의 .env를 찾음 (수업 실습 노트북과 같은 방식)
 
 # role → 모델 이름이 들어 있는 .env 변수. 채점관(judge)은 에이전트보다 강한 모델을 쓴다.
 ROLE_ENV = {"agent": "AGENT_MODEL", "judge": "JUDGE_MODEL"}

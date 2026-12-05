@@ -4,4 +4,6 @@ chroma/
 __pycache__/
 data/processed/
 eval/outputs/parsing_check.new.xlsx
+eval/originals/
+reference/
 private/
