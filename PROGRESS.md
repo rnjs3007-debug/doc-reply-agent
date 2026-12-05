@@ -66,3 +66,11 @@
 **완료 기준 결과**: 복합 Recall@5 0.833→0.854(근거 전체 0.917), Judge 전체 4.75→4.78(변동 범위 안), 호출 43→91회. 공정 비교용 k=8 기준선은 복합 Recall 0.958, Judge 4.68. → 조사 에이전트가 단순 k=8보다 낫다는 증거 없음.
 **호출**: 조사 에이전트 평가 111회(에이전트 91+Judge 20), k=8 기준선 63회(43+20).
 **미확인·한계**: 94청크·20문항 코퍼스에서만 측정. 코퍼스가 크고 질의가 문서 여러 곳에 흩어진 경우의 이득은 미확인.
+
+
+## 새 폴더 설치 확인 (2026-12-05)
+- 위치: `(상위 폴더)\doc-reply-agent-cleantest` (보존). git clone, `.env`만 원본에서 복사(git 무시 확인).
+- venv → `pip install -r requirements.txt` 성공 → `python -m src.ingest` 13성공/0실패/94청크 → `python -m eval.run_eval --retrieval` Recall@5 0.933/1.000/0.833(원본과 동일) → `pytest tests` 143 통과(71.7초) → streamlit headless health 200 → 실제 질의 1건 LLM 2회, 자동 검증 통과.
+- 막힌 단계 없음. 발견: `src.ingest`가 사람 확인이 든 `parsing_check.xlsx`를 덮어쓸 수 있어, 파일이 있으면 `parsing_check.new.xlsx`로 저장하게 고침.
+- 이후 README에 venv 생성 줄·`&&` 분리를 추가함(텍스트 변경만, 재설치 검증은 다시 하지 않음 → 미확인).
+- LLM 호출 +2 (누계 약 324/500).

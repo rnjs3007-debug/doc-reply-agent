@@ -103,7 +103,11 @@ def write_xlsx(rows):
         ws.column_dimensions[col].width = w
     ws.append([])
     ws.append(["※ 문단(글자) 수는 변환기와 별개 코드로 원본에서 센 값. HWPX=글자 있는 모든 문단(표 셀 안 포함), PDF=글자·숫자 개수(쪽번호·'보도자료' 머리말 제외)."])
-    wb.save(XLSX)
+    # 사람이 확인 결과를 적고 공식 PDF 대조 열까지 붙은 파일을 다시 변환할 때 덮어쓰지 않는다 (새 폴더 설치 확인에서 발견: 덮어쓰면 확인 내용이 사라짐)
+    out = XLSX.with_name("parsing_check.new.xlsx") if XLSX.exists() else XLSX
+    wb.save(out)
+    if out != XLSX:
+        print(f"※ 기존 {XLSX}에는 사람 확인·공식 PDF 대조가 들어 있을 수 있어 덮어쓰지 않고 {out}에 저장했습니다.")
 
 
 if __name__ == "__main__":

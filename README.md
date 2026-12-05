@@ -29,7 +29,8 @@ streamlit run app.py                       # 브라우저가 열리지 않으면
 
 ## 설치·실행
 ```bash
-python -m venv .venv && .venv\Scripts\activate        # Windows 기준
+python -m venv .venv                                  # Windows 기준 (PowerShell 5.1은 &&를 못 쓰므로 한 줄씩)
+.venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env                                  # ANTHROPIC_API_KEY, AGENT_MODEL, JUDGE_MODEL 채우기
 python -m src.llm                                     # 0단계: 두 모델이 한 줄씩 응답하는지
@@ -45,7 +46,7 @@ python -m pytest tests                                # 단위 테스트 (API �
 python -m eval.run_judge --version v2 --yes --tag _limit8k   # 시험지 20문항 → 답변 → Judge 채점
 python -m eval.run_judge --compare                           # eval/outputs/judge_v1_v2.xlsx
 ```
-※ "새 폴더에서 README만 보고 설치·실행이 되는지"는 **확인하지 못했습니다** (HUMAN_TODO 참고).
+※ 새 폴더에 clone → venv → pip install → ingest → 색인 → pytest(143 통과) → 화면 기동(health 200)까지 확인했습니다 (2026-12-05, `PROGRESS.md`). 단 README에 적힌 venv 생성 줄은 이 확인 이후에 추가했습니다.
 
 ## 평가 결과
 시험지: 실제 공문서 13개(HWPX 10 + PDF 3), 94청크, 질문 20개(단일 12 + 복합 8; 정답 청크는 사람이 확정).
