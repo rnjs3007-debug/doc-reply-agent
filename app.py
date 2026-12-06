@@ -45,6 +45,14 @@ def _load_short_titles() -> dict:
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
 
 
+FORMATS = {".hwpx": "HWPX", ".hwp": "HWP", ".pdf": "PDF"}
+
+
+def doc_format(source_file: str) -> str:
+    """파일 확장자로 본 문서 형식 (HWPX / HWP 5.0 / PDF). 문서 탭에서 어떤 변환기를 거쳤는지 보여 주려는 것."""
+    return FORMATS.get(Path(source_file).suffix.lower(), "?")
+
+
 def short_title(source_file: str, limit: int = 20) -> str:
     """손으로 정한 짧은 제목(data/docs/short_titles.json)을 쓰고, 표에 없으면 파일명에서 꼬리표를 떼어 자동으로 만든다."""
     manual = _load_short_titles().get(Path(source_file).name[:2])
@@ -178,9 +186,10 @@ with tab_doc:
     else:
         chunks = [json.loads(l) for l in CHUNKS.read_text(encoding="utf-8").splitlines() if l.strip()]
         by_file = Counter(c["source_file"] for c in chunks)
-        st.write(f"문서 {len(by_file)}개, 청크 {len(chunks)}개")
-        st.dataframe([{"파일": f, "청크 수": n} for f, n in sorted(by_file.items())], use_container_width=True, hide_index=True)
-        titles = {f: f"{f[:2]} · {short_title(f)}" for f in by_file}
+        fmts = Counter(doc_format(f) for f in by_file)
+        st.write(f"문서 {len(by_file)}개 ({' · '.join(f'{k} {v}' for k, v in sorted(fmts.items()))}), 청크 {len(chunks)}개")
+        st.dataframe([{"파일": f, "형식": doc_format(f), "청크 수": n} for f, n in sorted(by_file.items())], use_container_width=True, hide_index=True)
+        titles = {f: f"{f[:2]} · {short_title(f)} [{doc_format(f)}]" for f in by_file}
         doc_pick = st.selectbox("변환 결과 보기 (마크다운)", sorted(by_file), format_func=lambda f: titles.get(f, f))
         md_path = PROCESSED / f"{doc_pick[:2]}.md"
         if md_path.exists():

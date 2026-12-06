@@ -97,3 +97,14 @@ def test_first_screen_guides_and_tab_order():
     assert [t.label for t in at.tabs] == ["질의", "검토 대기 (0)", "문서"]
     assert any("예시 질문을 눌러 시작하세요" in i.value for i in at.info)
     assert any("④ 사람 검토" in m.value for m in at.markdown)
+
+
+def test_doc_tab_shows_format_per_document():
+    """문서 탭: 문서 수 옆에 형식별 개수, 표에 형식 열, 선택 상자 이름에 [형식] (HWPX/HWP/PDF)."""
+    import app as app_module
+    assert [app_module.doc_format(f) for f in ("a.hwpx", "b.HWP", "c.pdf", "d.txt")] == ["HWPX", "HWP", "PDF", "?"]
+    at = app(Fake(draft("x")))
+    assert any(m.value.startswith("문서 31개 (HWPX 25 · PDF 6)") for m in at.markdown)
+    sel = [s for s in at.selectbox if s.label.startswith("변환 결과 보기")][0]
+    assert sel.options[0].endswith("[HWPX]") and any(o.endswith("[PDF]") for o in sel.options)
+    assert at.dataframe[0].value.columns.tolist() == ["파일", "형식", "청크 수"]

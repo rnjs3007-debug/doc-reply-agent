@@ -10,6 +10,7 @@ from openpyxl.styles import Font, PatternFill
 
 from .chunk import make_chunks
 from .common import DOCS_DIR, blocks_to_markdown, load_sources, normalize_for_compare
+from .hwp import HwpError, convert_hwp, source_paragraphs as hwp_source_paragraphs
 from .hwpx import convert_hwpx, source_paragraphs
 from .pdf import convert_pdf, source_chars
 
@@ -21,8 +22,8 @@ SKIP = {"README.md", "SOURCES.md"}   # 설명 파일은 변환하지 않는다
 def check_coverage(path: Path, conv, md: str) -> tuple[str, int, int, list[str]]:
     """원본에 있던 글이 결과 마크다운에 남았는지. HWPX는 문단 단위, PDF는 글자 단위로 센다."""
     out = normalize_for_compare(md)
-    if path.suffix == ".hwpx":
-        src = source_paragraphs(path)
+    if path.suffix in {".hwpx", ".hwp"}:
+        src = source_paragraphs(path) if path.suffix == ".hwpx" else hwp_source_paragraphs(path)
         missing = [p for p in src if p not in out]
         return "문단", len(src), len(src) - len(missing), [m[:30] for m in missing]
     src = source_chars(path)
@@ -35,16 +36,19 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     sources = load_sources()
-    files = sorted(p for p in DOCS_DIR.iterdir() if p.name not in SKIP and p.suffix in {".hwpx", ".pdf"})
+    files = sorted(p for p in DOCS_DIR.iterdir() if p.name not in SKIP and p.suffix in {".hwpx", ".hwp", ".pdf"})
     all_chunks, rows, failures = [], [], []
     for path in files:
         doc_id = path.name[:2]
         try:
-            conv = convert_hwpx(path) if path.suffix == ".hwpx" else convert_pdf(path)
+            conv = {".hwpx": convert_hwpx, ".hwp": convert_hwp, ".pdf": convert_pdf}[path.suffix](path)
             md = blocks_to_markdown(conv.blocks)
             (OUT_DIR / f"{doc_id}.md").write_text(md, encoding="utf-8")
             chunks = make_chunks(conv.blocks, sources[doc_id], path.name)
             unit, n_src, n_got, missing = check_coverage(path, conv, md)
+        except HwpError as e:      # 배포용·암호·DRM·옛 3.0 HWP: 읽을 수 없는 이유를 그대로 알리고 건너뜀
+            failures.append((path.name, f"건너뜀: {e}"))
+            continue
         except Exception as e:     # 한 파일이 실패해도 나머지는 계속, 이유는 출력
             failures.append((path.name, f"{type(e).__name__}: {e}"))
             traceback.print_exc()

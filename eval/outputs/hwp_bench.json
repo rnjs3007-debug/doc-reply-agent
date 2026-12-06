@@ -1,0 +1,292 @@
+[
+ {
+  "id": "156737343",
+  "status": "포함",
+  "title": "전년 동기간 대비 피해액 감소 통합대응단 출범(9.29.)",
+  "same_title": true,
+  "chars_hwpx": 7400,
+  "char_sim": 1.0,
+  "num_recall": 1.0,
+  "num_tokens": 295,
+  "tables_hwpx": 3,
+  "tables_hwp": 3,
+  "shape_match": 3,
+  "cells": 266,
+  "cell_char_recall": 1.0,
+  "cell_exact": 1.0,
+  "only_hwpx": [],
+  "only_hwp": [],
+  "warn_hwp": [
+   "그림 3개: 그림 속 글자는 변환하지 못함"
+  ],
+  "sec": 0.2
+ },
+ {
+  "id": "156737379",
+  "status": "포함",
+  "title": "전년 동기간 대비 피해액 감소 통합대응단 출범(9.29.)",
+  "same_title": true,
+  "chars_hwpx": 7396,
+  "char_sim": 1.0,
+  "num_recall": 1.0,
+  "num_tokens": 295,
+  "tables_hwpx": 3,
+  "tables_hwp": 3,
+  "shape_match": 3,
+  "cells": 266,
+  "cell_char_recall": 1.0,
+  "cell_exact": 1.0,
+  "only_hwpx": [],
+  "only_hwp": [],
+  "warn_hwp": [
+   "그림 3개: 그림 속 글자는 변환하지 못함"
+  ],
+  "sec": 0.2
+ },
+ {
+  "id": "156737404",
+  "status": "포함",
+  "title": "인공지능(AI)·바이오·데이터 융합으로 농업 혁신 가속, 「차세대 농생명 연구개발 전략로드맵」 수립",
+  "same_title": true,
+  "chars_hwpx": 3057,
+  "char_sim": 1.0,
+  "num_recall": 1.0,
+  "num_tokens": 65,
+  "tables_hwpx": 6,
+  "tables_hwp": 6,
+  "shape_match": 6,
+  "cells": 20,
+  "cell_char_recall": 1.0,
+  "cell_exact": 1.0,
+  "only_hwpx": [],
+  "only_hwp": [],
+  "warn_hwp": [
+   "그림 2개: 그림 속 글자는 변환하지 못함"
+  ],
+  "sec": 0.1
+ },
+ {
+  "id": "156737447",
+  "status": "포함",
+  "title": "공정위, ｢데이터와 경쟁｣ 정책보고서 발간",
+  "same_title": true,
+  "chars_hwpx": 3864,
+  "char_sim": 1.0,
+  "num_recall": 1.0,
+  "num_tokens": 28,
+  "tables_hwpx": 1,
+  "tables_hwp": 1,
+  "shape_match": 1,
+  "cells": 12,
+  "cell_char_recall": 1.0,
+  "cell_exact": 1.0,
+  "only_hwpx": [],
+  "only_hwp": [],
+  "warn_hwp": [
+   "그림 3개: 그림 속 글자는 변환하지 못함"
+  ],
+  "sec": 0.1
+ },
+ {
+  "id": "156737456",
+  "status": "포함",
+  "title": "2026년 새해부터 달라지는 금융제도",
+  "same_title": true,
+  "chars_hwpx": 8488,
+  "char_sim": 1.0,
+  "num_recall": 1.0,
+  "num_tokens": 330,
+  "tables_hwpx": 2,
+  "tables_hwp": 2,
+  "shape_match": 2,
+  "cells": 185,
+  "cell_char_recall": 1.0,
+  "cell_exact": 1.0,
+  "only_hwpx": [],
+  "only_hwp": [],
+  "warn_hwp": [
+   "제목 상자(2x1 표)를 못 찾음 → 제목 단계 1 없음",
+   "그림 3개: 그림 속 글자는 변환하지 못함"
+  ],
+  "sec": 0.3
+ },
+ {
+  "id": "156737512",
+  "status": "포함",
+  "title": "농촌진흥청, 2026년 연구개발사업 신규 과제 공모",
+  "same_title": true,
+  "chars_hwpx": 3510,
+  "char_sim": 1.0,
+  "num_recall": 1.0,
+  "num_tokens": 140,
+  "tables_hwpx": 3,
+  "tables_hwp": 3,
+  "shape_match": 3,
+  "cells": 101,
+  "cell_char_recall": 1.0,
+  "cell_exact": 1.0,
+  "only_hwpx": [],
+  "only_hwp": [],
+  "warn_hwp": [
+   "그림 8개: 그림 속 글자는 변환하지 못함"
+  ],
+  "sec": 0.1
+ },
+ {
+  "id": "156737547",
+  "status": "포함",
+  "title": "충남 천안 및 충북 진천 가금농장 고병원성 조류인플루엔자 발생에 따라 방역관리 강화",
+  "same_title": true,
+  "chars_hwpx": 1411,
+  "char_sim": 1.0,
+  "num_recall": 1.0,
+  "num_tokens": 87,
+  "tables_hwpx": 1,
+  "tables_hwp": 1,
+  "shape_match": 1,
+  "cells": 12,
+  "cell_char_recall": 1.0,
+  "cell_exact": 1.0,
+  "only_hwpx": [],
+  "only_hwp": [],
+  "warn_hwp": [
+   "그림 1개: 그림 속 글자는 변환하지 못함"
+  ],
+  "sec": 0.0
+ },
+ {
+  "id": "156737912",
+  "status": "포함",
+  "title": "농촌진흥청, 농업인 안전보건 전담 부서 ‘농업인안전과’ 공식 출범",
+  "same_title": true,
+  "chars_hwpx": 1197,
+  "char_sim": 1.0,
+  "num_recall": 1.0,
+  "num_tokens": 22,
+  "tables_hwpx": 1,
+  "tables_hwp": 1,
+  "shape_match": 1,
+  "cells": 25,
+  "cell_char_recall": 1.0,
+  "cell_exact": 1.0,
+  "only_hwpx": [],
+  "only_hwp": [],
+  "warn_hwp": [
+   "그림 6개: 그림 속 글자는 변환하지 못함"
+  ],
+  "sec": 0.0
+ },
+ {
+  "id": "156759104",
+  "status": "포함",
+  "title": "국가데이터 민관협의체 2차 회의 개최, 데이터 거버넌스의 제도와 실행방안 논의",
+  "same_title": true,
+  "chars_hwpx": 1362,
+  "char_sim": 1.0,
+  "num_recall": 1.0,
+  "num_tokens": 29,
+  "tables_hwpx": 1,
+  "tables_hwp": 1,
+  "shape_match": 1,
+  "cells": 11,
+  "cell_char_recall": 1.0,
+  "cell_exact": 1.0,
+  "only_hwpx": [],
+  "only_hwp": [],
+  "warn_hwp": [
+   "그림 4개: 그림 속 글자는 변환하지 못함"
+  ],
+  "sec": 0.0
+ },
+ {
+  "id": "156759409",
+  "status": "포함",
+  "title": "새만금, 글로벌 푸드+테크 허브 구축 본격화",
+  "same_title": true,
+  "chars_hwpx": 1097,
+  "char_sim": 1.0,
+  "num_recall": 1.0,
+  "num_tokens": 16,
+  "tables_hwpx": 1,
+  "tables_hwp": 1,
+  "shape_match": 1,
+  "cells": 24,
+  "cell_char_recall": 1.0,
+  "cell_exact": 1.0,
+  "only_hwpx": [],
+  "only_hwp": [],
+  "warn_hwp": [
+   "그림 3개: 그림 속 글자는 변환하지 못함"
+  ],
+  "sec": 0.0
+ },
+ {
+  "id": "156759501",
+  "status": "포함",
+  "title": "데이터 기반 농업기술 보급 확산… 현장 대응력 높인다",
+  "same_title": true,
+  "chars_hwpx": 1314,
+  "char_sim": 0.9928220627125047,
+  "num_recall": 1.0,
+  "num_tokens": 31,
+  "tables_hwpx": 2,
+  "tables_hwp": 2,
+  "shape_match": 2,
+  "cells": 19,
+  "cell_char_recall": 1.0,
+  "cell_exact": 1.0,
+  "only_hwpx": [],
+  "only_hwp": [
+   "농업과학기술정보서비스시스템화면갈무리"
+  ],
+  "warn_hwp": [
+   "그림 3개: 그림 속 글자는 변환하지 못함"
+  ],
+  "sec": 0.0
+ },
+ {
+  "id": "156759513",
+  "status": "포함",
+  "title": "국립원예특작과학원-국립경국대, ‘스마트 케이(K)-사과대학’ 업무협약",
+  "same_title": true,
+  "chars_hwpx": 1526,
+  "char_sim": 1.0,
+  "num_recall": 1.0,
+  "num_tokens": 55,
+  "tables_hwpx": 2,
+  "tables_hwp": 2,
+  "shape_match": 2,
+  "cells": 51,
+  "cell_char_recall": 1.0,
+  "cell_exact": 1.0,
+  "only_hwpx": [],
+  "only_hwp": [],
+  "warn_hwp": [
+   "그림 5개: 그림 속 글자는 변환하지 못함"
+  ],
+  "sec": 0.0
+ },
+ {
+  "id": "156791393",
+  "status": "포함",
+  "title": "직원의 아이디어가 국민 불편 해소로···",
+  "same_title": true,
+  "chars_hwpx": 818,
+  "char_sim": 1.0,
+  "num_recall": 1.0,
+  "num_tokens": 11,
+  "tables_hwpx": 1,
+  "tables_hwp": 1,
+  "shape_match": 1,
+  "cells": 11,
+  "cell_char_recall": 1.0,
+  "cell_exact": 1.0,
+  "only_hwpx": [],
+  "only_hwp": [],
+  "warn_hwp": [
+   "제목 상자(2x1 표)를 못 찾음 → 제목 단계 1 없음",
+   "그림 5개: 그림 속 글자는 변환하지 못함"
+  ],
+  "sec": 0.0
+ }
+]
