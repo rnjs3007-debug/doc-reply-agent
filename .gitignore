@@ -7,3 +7,6 @@ eval/outputs/parsing_check.new.xlsx
 eval/originals/
 reference/
 private/
+
+# HWP 홀드아웃 원본(89MB): eval/select_holdout.py로 재다운로드
+data/hwp_bench/holdout/

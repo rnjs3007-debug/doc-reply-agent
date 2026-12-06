@@ -24,6 +24,7 @@ from src.ingest.hwpx import convert_hwpx
 from src.verify import normalize_numbers
 
 BENCH = Path("data/hwp_bench")
+HOLDOUT = BENCH / "holdout"
 OUT = Path("eval/outputs")
 EXTRA = {"156791393": Path("data/docs")}      # HWPX 짝이 data/docs에 있는 쌍 (18번 산림청)
 MIN_SIM = 0.80                                 # 이보다 낮으면 같은 보도자료가 아닌 것으로 보고 제외
@@ -45,13 +46,24 @@ def squash(t: str) -> str:
 
 
 def char_similarity(a: str, b: str) -> tuple[float, int]:
-    """(2M/T, 일치한 글자 수 M). 문자 단위."""
-    a, b = squash(a), squash(b)
-    if not a and not b:
+    """(2M/T, 일치한 글자 수 M). 문자 단위, 공백 제외.
+    표가 수만 셀인 문서에서도 끝나도록 두 단계로 맞춘다: ① 줄(문단·셀) 단위로 같은 줄을 먼저 짝짓고
+    ② 짝이 안 맞은 구간끼리만 글자 단위(difflib)로 비교한다. 줄 단위로 같은 것은 글자도 전부 일치로 센다."""
+    la = [x for x in (squash(l) for l in a.split(chr(10))) if x]
+    lb = [x for x in (squash(l) for l in b.split(chr(10))) if x]
+    total = sum(map(len, la)) + sum(map(len, lb))
+    if not total:
         return 1.0, 0
-    sm = SequenceMatcher(None, a, b, autojunk=False)
-    m = sum(x.size for x in sm.get_matching_blocks())
-    return 2 * m / (len(a) + len(b)), m
+    if la == lb:
+        return 1.0, total // 2
+    m = 0
+    for tag, i1, i2, j1, j2 in SequenceMatcher(None, la, lb, autojunk=False).get_opcodes():
+        if tag == "equal":
+            m += sum(len(x) for x in la[i1:i2])
+        elif tag == "replace":
+            sa, sb = "".join(la[i1:i2]), "".join(lb[j1:j2])
+            m += sum(x.size for x in SequenceMatcher(None, sa, sb, autojunk=False).get_matching_blocks())
+    return 2 * m / total, m
 
 
 def multiset_recall(truth: Counter, got: Counter) -> float:
@@ -87,12 +99,12 @@ def title_of(blocks) -> str:
     return next((b.text for b in blocks if b.kind == "para" and not re.match(r"(보도\s*시점|배포)", b.text) and len(b.text) >= 5), "")
 
 
-def pairs() -> list[tuple[str, Path, Path]]:
+def pairs(folder: Path = BENCH) -> list[tuple[str, Path, Path]]:
     out = []
-    for hwp in sorted(BENCH.glob("*.hwp")):
+    for hwp in sorted(folder.glob("*.hwp")):
         n = hwp.stem
-        hx = BENCH / f"{n}.hwpx"
-        if n in EXTRA:
+        hx = folder / f"{n}.hwpx"
+        if folder == BENCH and n in EXTRA:
             hx = next(EXTRA[n].glob("18_*.hwpx"))
         out.append((n, hwp, hx))
     return out
@@ -103,6 +115,14 @@ NOTES: dict[str, str] = {
     "156737343": "156737379와 제목·숫자가 같은 사실상 같은 보도자료(파일명 공백만 다름) — 독립 표본 아님",
     "156737379": "156737343과 같은 보도자료(위 참고)",
     "156759501": "HWP에만 있는 그림 설명 글상자 1줄('화면 갈무리'). HWPX 변환기는 그림 설명을 읽지 않아 생긴 차이이고 HWP 쪽 누락은 아님",
+}
+
+
+HOLDOUT_NOTES: dict[str, str] = {
+    '156750556': '표 크기 불일치 2개: HWP 쪽 일부 표에 열 번호가 비정상(8506 안팎)인 빈 칸이 하나 끼어 열이 8천여 개로 부풀음(내용은 빈 칸이라 글자·숫자·셀 점수에는 안 잡힘). 표를 마크다운으로 쓰면 빈 열이 길게 붙는 결함 — 미수정(측정만), 원인 추정: 셀이 아닌 LIST_HEADER를 셀로 읽음(미확인)',
+    '156751968': '표 크기 불일치 1개: HWP 쪽 일부 표에 열 번호가 비정상(8506 안팎)인 빈 칸이 하나 끼어 열이 8천여 개로 부풀음(내용은 빈 칸이라 글자·숫자·셀 점수에는 안 잡힘). 표를 마크다운으로 쓰면 빈 열이 길게 붙는 결함 — 미수정(측정만), 원인 추정: 셀이 아닌 LIST_HEADER를 셀로 읽음(미확인)',
+    '156775545': '표 크기 불일치 11개: HWP 쪽 일부 표에 열 번호가 비정상(8506 안팎)인 빈 칸이 하나 끼어 열이 8천여 개로 부풀음(내용은 빈 칸이라 글자·숫자·셀 점수에는 안 잡힘). 표를 마크다운으로 쓰면 빈 열이 길게 붙는 결함 — 미수정(측정만), 원인 추정: 셀이 아닌 LIST_HEADER를 셀로 읽음(미확인)',
+    '156786125': "표 크기 불일치 2개: HWP 쪽 일부 표에 열 번호가 비정상(8506 안팎)인 빈 칸이 하나 끼어 열이 8천여 개로 부풀음(내용은 빈 칸이라 글자·숫자·셀 점수에는 안 잡힘). 표를 마크다운으로 쓰면 빈 열이 길게 붙는 결함 — 미수정(측정만), 원인 추정: 셀이 아닌 LIST_HEADER를 셀로 읽음(미확인). 글자 0.9998은 제목 '<표1> …(단위…)'의 줄바꿈이 HWP 쪽에서 <br>로 남은 차이",
 }
 
 
@@ -120,9 +140,9 @@ def diff_samples(a: str, b: str, n: int = 3, min_len: int = 6) -> tuple[list[str
     return sorted(only_x, key=key)[:n], sorted(only_h, key=key)[:n]
 
 
-def run() -> list[dict]:
+def run(folder: Path = BENCH) -> list[dict]:
     rows = []
-    for n, hwp, hx in pairs():
+    for n, hwp, hx in pairs(folder):
         t0 = time.time()
         if not hx.exists():
             rows.append({"id": n, "status": "제외", "reason": "HWPX 짝 파일 없음"})
@@ -153,7 +173,8 @@ def mean(rows, k):
     return sum(v) / len(v) if v else None
 
 
-def save(rows: list[dict]) -> None:
+def save(rows: list[dict], stem: str = "hwp_bench", title: str = "HWP 파서 정확도 벤치마크", notes: dict | None = None) -> None:
+    notes = NOTES if notes is None else notes
     ok = [r for r in rows if r["status"] == "포함"]
     f = lambda v: "-" if v is None else f"{v:.3f}"
     wb = openpyxl.Workbook()
@@ -164,7 +185,7 @@ def save(rows: list[dict]) -> None:
     for r in ok:
         ws.append([r["id"], r["title"], r["chars_hwpx"], round(r["char_sim"], 4), round(r["num_recall"], 4), r["num_tokens"], r["tables_hwpx"], r["tables_hwp"],
                    r["shape_match"], r["cells"], None if r["cell_char_recall"] is None else round(r["cell_char_recall"], 4),
-                   None if r["cell_exact"] is None else round(r["cell_exact"], 4), NOTES.get(r["id"], "")])
+                   None if r["cell_exact"] is None else round(r["cell_exact"], 4), notes.get(r["id"], "")])
     ws.append(["평균(문서별 평균)", "", "", round(mean(ok, "char_sim"), 4), round(mean(ok, "num_recall"), 4), sum(r["num_tokens"] for r in ok), "", "", "", sum(r["cells"] for r in ok),
                round(mean(ok, "cell_char_recall"), 4), round(mean(ok, "cell_exact"), 4)])
     ws2 = wb.create_sheet("제외·메모")
@@ -179,14 +200,14 @@ def save(rows: list[dict]) -> None:
             ws3.append([r["id"], "HWPX에만 있음(HWP가 놓침)", s[:200]])
         for s in r["only_hwp"]:
             ws3.append([r["id"], "HWP에만 있음", s[:200]])
-    wb.save(OUT / "hwp_bench.xlsx")
+    wb.save(OUT / f"{stem}.xlsx")
 
-    L = ["# HWP 파서 정확도 벤치마크", "",
+    L = [f"# {title}", "",
          f"HWPX 변환 결과를 정답으로 삼아 같은 보도자료의 HWP 변환 결과를 비교 (쌍 {len(rows)}개 중 {len(ok)}개 포함, LLM 호출 0회).", "",
          "| 뉴스ID | 제목 | 글자 일치율 | 숫자 재현율 (토큰) | 표 수 HWPX/HWP | 표 셀 글자 재현율 (셀 수) | 표 셀 완전일치율 | 메모 |", "|---|---|---|---|---|---|---|---|"]
     for r in ok:
         L.append(f"| {r['id']} | {r['title'][:28]} | {r['char_sim']:.3f} | {r['num_recall']:.3f} ({r['num_tokens']}) | {r['tables_hwpx']}/{r['tables_hwp']} | "
-                 f"{f(r['cell_char_recall'])} ({r['cells']}) | {f(r['cell_exact'])} | {NOTES.get(r['id'], '')} |")
+                 f"{f(r['cell_char_recall'])} ({r['cells']}) | {f(r['cell_exact'])} | {notes.get(r['id'], '')} |")
     L.append(f"| **평균** | | **{mean(ok, 'char_sim'):.3f}** | **{mean(ok, 'num_recall'):.3f}** | | **{mean(ok, 'cell_char_recall'):.3f}** | **{mean(ok, 'cell_exact'):.3f}** | |")
     L += ["", "※ 평균은 문서별 값의 단순 평균. 숫자 토큰 전체를 합쳐 낸 값은 "
           f"{sum(r['num_recall'] * r['num_tokens'] for r in ok) / sum(r['num_tokens'] for r in ok):.3f}.",
@@ -194,11 +215,37 @@ def save(rows: list[dict]) -> None:
     ex = [r for r in rows if r["status"] != "포함"]
     if ex:
         L += ["", "제외한 쌍: " + ", ".join(f"{r['id']}({r['reason']})" for r in ex)]
-    (OUT / "hwp_bench.md").write_text("\n".join(L), encoding="utf-8")
-    json.dump(rows, open(OUT / "hwp_bench.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    (OUT / f"{stem}.md").write_text("\n".join(L), encoding="utf-8")
+    json.dump(rows, open(OUT / f"{stem}.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print("\n".join(L))
+
+
+def compare(dev: list[dict], hold: list[dict]) -> None:
+    """개발용 13쌍(파서를 만들며 버그를 고친 문서) vs 홀드아웃 8쌍(파서를 다 만든 뒤 처음 돌린 문서)을 나란히."""
+    d, h = [r for r in dev if r["status"] == "포함"], [r for r in hold if r["status"] == "포함"]
+    f = lambda v: "-" if v is None else f"{v:.3f}"
+    pooled = lambda rs: sum(r["num_recall"] * r["num_tokens"] for r in rs) / sum(r["num_tokens"] for r in rs)
+    low = lambda rs, k: min(r[k] for r in rs if r[k] is not None)
+    L = ["# HWP 파서: 개발용 13쌍 / 홀드아웃 8쌍", "",
+         "개발용 = 파서를 만들며 결과를 보고 버그를 고친 문서. 홀드아웃 = 파서를 다 만든 뒤 처음으로 돌린 문서(파서 코드는 이 측정 중 한 줄도 바꾸지 않음).", "",
+         "| 지표 | 개발용 13쌍 | 홀드아웃 8쌍 |", "|---|---|---|",
+         f"| 글자 일치율 (평균 / 최저) | {f(mean(d, 'char_sim'))} / {f(low(d, 'char_sim'))} | {f(mean(h, 'char_sim'))} / {f(low(h, 'char_sim'))} |",
+         f"| 숫자 재현율 (평균 / 토큰 합산 / 최저) | {f(mean(d, 'num_recall'))} / {f(pooled(d))} / {f(low(d, 'num_recall'))} | {f(mean(h, 'num_recall'))} / {f(pooled(h))} / {f(low(h, 'num_recall'))} |",
+         f"| 숫자 토큰 수 | {sum(r['num_tokens'] for r in d):,} | {sum(r['num_tokens'] for r in h):,} |",
+         f"| 표 셀 글자 재현율 (평균 / 최저) | {f(mean(d, 'cell_char_recall'))} / {f(low(d, 'cell_char_recall'))} | {f(mean(h, 'cell_char_recall'))} / {f(low(h, 'cell_char_recall'))} |",
+         f"| 표 셀 완전일치율 (평균 / 최저) | {f(mean(d, 'cell_exact'))} / {f(low(d, 'cell_exact'))} | {f(mean(h, 'cell_exact'))} / {f(low(h, 'cell_exact'))} |",
+         f"| 표 셀 수 | {sum(r['cells'] for r in d):,} | {sum(r['cells'] for r in h):,} |",
+         f"| 표 개수가 같은 문서 | {sum(r['tables_hwpx'] == r['tables_hwp'] for r in d)}/{len(d)} | {sum(r['tables_hwpx'] == r['tables_hwp'] for r in h)}/{len(h)} |",
+         f"| 표 크기까지 모두 같은 문서 | {sum(r['shape_match'] == r['tables_hwpx'] for r in d)}/{len(d)} | {sum(r['shape_match'] == r['tables_hwpx'] for r in h)}/{len(h)} |"]
+    (OUT / "hwp_bench_compare.md").write_text("\n".join(L), encoding="utf-8")
     print("\n".join(L))
 
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    save(run())
+    if "--holdout" in sys.argv:
+        hold = run(HOLDOUT)
+        save(hold, "hwp_holdout", "HWP 파서 홀드아웃 검증 (새 8쌍, 파서 수정 없이 측정)", HOLDOUT_NOTES)
+        compare(json.loads((OUT / "hwp_bench.json").read_text(encoding="utf-8")), hold)
+    else:
+        save(run())
